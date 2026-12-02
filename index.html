@@ -38,22 +38,43 @@ h1{margin:0;font-size:32px;font-weight:600;line-height:1.05;letter-spacing:.5px}
 .bulle.on{opacity:1;transform:none}
 
 /* ---- La scène où vit Puru ---- */
-.scene{position:relative;width:260px;height:260px;display:grid;place-items:center;cursor:pointer;touch-action:manipulation}
-.ombre{position:absolute;bottom:22px;width:150px;height:22px;border-radius:50%;background:rgba(255,79,216,.18);filter:blur(6px)}
+.scene{position:relative;width:280px;height:300px;display:grid;place-items:center;cursor:pointer;touch-action:manipulation}
+/* Ombre lointaine au sol : elle rétrécit quand Puru monte, grandit quand il descend */
+.ombre{position:absolute;bottom:4px;width:130px;height:18px;border-radius:50%;background:rgba(255,79,216,.22);filter:blur(8px);
+  animation:ombre 3.4s ease-in-out infinite}
+@keyframes ombre{0%,100%{transform:scale(1);opacity:.9}50%{transform:scale(.7);opacity:.45}}
 
-/* ---- Le corps de Puru : une goutte qui se déforme toute seule ---- */
-.puru{position:relative;width:190px;height:170px;transform-origin:50% 100%}
+/* ---- 3 couches pour Puru :
+   .puru  = il FLOTTE (monte et descend)
+   .forme = sa POSTURE selon l'humeur + les réactions quand on le tapote
+   .corps = la GELÉE elle-même, qui ondule et tremblote en permanence ---- */
+.puru{position:relative;width:180px;height:165px;margin-bottom:40px}
+.forme{position:absolute;inset:0;transform-origin:50% 60%;transition:transform .6s}
+
+/* Le corps : translucide, avec un cœur plus sombre et des petites bulles à l'intérieur */
 .corps{position:absolute;inset:0;border-radius:58% 42% 50% 50%/60% 58% 42% 40%;
-  background:radial-gradient(circle at 34% 28%,#4656c4 0,var(--bleu) 30%,#141c55 62%,#0c1240 100%);
-  box-shadow:inset -10px -14px 26px rgba(255,79,216,.45),inset 8px 10px 18px rgba(140,160,255,.25),0 0 34px rgba(255,79,216,.35);
-  animation:gelee 6s ease-in-out infinite}
+  background:radial-gradient(circle at 34% 28%,rgba(130,150,255,.75) 0,rgba(52,68,170,.62) 28%,rgba(24,32,100,.6) 60%,rgba(14,20,70,.78) 100%);
+  box-shadow:inset -12px -16px 30px rgba(255,79,216,.5),inset 10px 12px 22px rgba(160,180,255,.3),0 0 40px rgba(255,79,216,.35),0 0 80px rgba(80,100,255,.18);
+  animation:gelee 5s ease-in-out infinite,tremble 2.6s ease-in-out infinite}
+/* cœur sombre + bulles : donnent l'effet « gelée » vue par transparence */
+.corps::before{content:"";position:absolute;inset:22% 24% 20% 26%;border-radius:50%;
+  background:radial-gradient(circle at 70% 30%,rgba(255,200,245,.7) 0 3px,transparent 4px),
+    radial-gradient(circle at 25% 70%,rgba(200,210,255,.6) 0 2px,transparent 3px),
+    radial-gradient(circle at 80% 75%,rgba(255,180,240,.5) 0 2px,transparent 3px),
+    radial-gradient(closest-side,rgba(10,14,50,.45),transparent);
+  filter:blur(.3px);animation:bulles 7s ease-in-out infinite}
+@keyframes bulles{0%,100%{transform:translate(0,0)}50%{transform:translate(4px,-6px)}}
 /* reflet rose néon sur le dessus */
-.corps::after{content:"";position:absolute;left:26%;top:12%;width:30%;height:14%;border-radius:50%;
-  background:radial-gradient(closest-side,rgba(255,150,235,.85),transparent);transform:rotate(-18deg)}
+.corps::after{content:"";position:absolute;left:24%;top:10%;width:32%;height:15%;border-radius:50%;
+  background:radial-gradient(closest-side,rgba(255,160,240,.9),transparent);transform:rotate(-18deg)}
+/* La forme se déforme lentement… */
 @keyframes gelee{
   0%,100%{border-radius:58% 42% 50% 50%/60% 58% 42% 40%}
-  33%{border-radius:48% 52% 46% 54%/56% 62% 38% 44%}
-  66%{border-radius:54% 46% 56% 44%/62% 54% 46% 38%}}
+  33%{border-radius:46% 54% 44% 56%/54% 64% 36% 46%}
+  66%{border-radius:55% 45% 58% 42%/64% 52% 48% 36%}}
+/* …et tremblote comme de la gelée */
+@keyframes tremble{
+  0%,100%{transform:scale(1,1)}25%{transform:scale(1.04,.96)}50%{transform:scale(.97,1.03)}75%{transform:scale(1.02,.98)}}
 
 /* ---- Le visage : yeux et bouche ---- */
 .yeux{position:absolute;top:38%;left:0;right:0;display:flex;justify-content:center;gap:38px}
@@ -62,30 +83,37 @@ h1{margin:0;font-size:32px;font-weight:600;line-height:1.05;letter-spacing:.5px}
 .bouche{position:absolute;top:63%;left:50%;width:34px;height:16px;transform:translateX(-50%);
   border:4px solid #f6f4ff;border-top:0;border-left-color:transparent;border-right-color:transparent;border-radius:0 0 30px 30px;transition:all .3s}
 
-/* ---- Les 3 humeurs : chacune change les yeux, la bouche et le mouvement ---- */
-/* Content : yeux ronds, sourire, il rebondit */
-.puru[data-humeur=content]{animation:rebond 1.8s ease-in-out infinite}
-@keyframes rebond{0%,100%{transform:translateY(0) scale(1.04,.96)}45%{transform:translateY(-18px) scale(.97,1.03)}}
-/* Ennuyé : paupières tombantes, bouche plate, il s'affaisse */
-.puru[data-humeur=ennuye]{animation:affaisse 4s ease-in-out infinite}
+/* ---- Les 3 humeurs : chacune change les yeux, la bouche, la hauteur et la vitesse du flottement ---- */
+/* Content : il flotte haut, en ondulant doucement */
+.puru[data-humeur=content]{animation:flotte 3.4s ease-in-out infinite}
+@keyframes flotte{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-24px) rotate(2deg)}}
+/* Ennuyé : il flotte plus bas, lentement, et s'étale un peu */
+.puru[data-humeur=ennuye]{animation:flotteBas 5.5s ease-in-out infinite}
+@keyframes flotteBas{0%,100%{transform:translateY(22px)}50%{transform:translateY(14px)}}
+.puru[data-humeur=ennuye] .forme{transform:scale(1.1,.86)}
 .puru[data-humeur=ennuye] .oeil{height:16px;margin-top:12px;border-radius:4px 4px 50% 50%}
 .puru[data-humeur=ennuye] .oeil::after{top:3px}
 .puru[data-humeur=ennuye] .bouche{height:0;border-bottom-width:4px;border-radius:2px;width:26px}
-@keyframes affaisse{0%,100%{transform:scale(1.08,.88)}50%{transform:scale(1.11,.85)}}
-/* Endormi : yeux fermés, petite bouche ronde, il respire lentement */
-.puru[data-humeur=endormi]{animation:respire 4.5s ease-in-out infinite}
+/* Endormi : il dérive tout doucement près du sol, comme une petite flaque qui respire */
+.puru[data-humeur=endormi]{animation:derive 6s ease-in-out infinite}
+@keyframes derive{0%,100%{transform:translate(-4px,32px) rotate(-3deg)}50%{transform:translate(4px,26px) rotate(3deg)}}
+.puru[data-humeur=endormi] .forme{transform:scale(1.14,.82)}
 .puru[data-humeur=endormi] .oeil{height:4px;margin-top:16px;border-radius:4px}
 .puru[data-humeur=endormi] .oeil::after{opacity:0}
 .puru[data-humeur=endormi] .bouche{width:12px;height:12px;border:3px solid #f6f4ff;border-radius:50%;top:66%}
-@keyframes respire{0%,100%{transform:scale(1.06,.92)}50%{transform:scale(1.1,.88)}}
+/* L'ombre suit le rythme de l'humeur */
+.scene[data-humeur=ennuye] .ombre{animation-duration:5.5s}
+.scene[data-humeur=endormi] .ombre{animation-duration:6s;width:160px}
 
-/* ---- Réactions ponctuelles quand on le tapote ---- */
-.puru.boing{animation:boing .5s ease-out!important}
-@keyframes boing{0%{transform:scale(1)}30%{transform:scale(1.18,.78)}60%{transform:scale(.9,1.12)}100%{transform:scale(1)}}
-.puru.rate{animation:rate .8s ease-out!important}
-@keyframes rate{0%{transform:none}25%{transform:translateX(-14px) rotate(-12deg) scale(1.1,.8)}55%{transform:translateX(10px) rotate(8deg) scale(1.25,.6)}100%{transform:none}}
-.puru.grogne{animation:grogne .4s linear!important}
-@keyframes grogne{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+/* ---- Réactions quand on le tapote : la gelée tremble longtemps avant de se calmer ---- */
+.forme.boing{animation:boing .9s ease-out}
+@keyframes boing{0%{transform:scale(1)}15%{transform:scale(1.22,.76)}30%{transform:scale(.86,1.16)}45%{transform:scale(1.1,.92)}
+  60%{transform:scale(.95,1.06)}75%{transform:scale(1.03,.97)}100%{transform:scale(1)}}
+.forme.rate{animation:rate 1.1s ease-out}
+@keyframes rate{0%{transform:none}20%{transform:translate(-16px,10px) rotate(-14deg) scale(1.15,.75)}
+  40%{transform:translate(12px,18px) rotate(10deg) scale(1.3,.6)}65%{transform:translate(-4px,4px) scale(.9,1.12)}100%{transform:none}}
+.forme.grogne{animation:grogne .5s linear}
+@keyframes grogne{20%{transform:translateX(-6px) scale(1.12,.84)}60%{transform:translateX(6px) scale(1.12,.84)}}
 
 /* ---- Les « blops » : petits morceaux qui se détachent ---- */
 .blop{position:absolute;left:50%;top:55%;width:var(--t);height:var(--t);border-radius:50%;pointer-events:none;
@@ -109,7 +137,7 @@ h1{margin:0;font-size:32px;font-weight:600;line-height:1.05;letter-spacing:.5px}
 .astuce{margin:4px 0 0;text-align:center;font-size:13px;color:var(--doux)}
 
 /* ---- Si l'iPhone demande « moins d'animations », on calme tout ---- */
-@media (prefers-reduced-motion:reduce){.puru,.corps,.zzz{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.puru,.forme,.corps,.corps::before,.ombre,.zzz{animation:none!important}}
 </style>
 </head>
 <body>
@@ -125,9 +153,11 @@ h1{margin:0;font-size:32px;font-weight:600;line-height:1.05;letter-spacing:.5px}
   <div class="scene" id="scene" role="button" aria-label="Tapoter Puru">
     <div class="ombre"></div>
     <div class="puru" id="puru" data-humeur="content">
-      <div class="corps"></div>
-      <div class="yeux"><span class="oeil"></span><span class="oeil"></span></div>
-      <div class="bouche"></div>
+      <div class="forme" id="forme">
+        <div class="corps"></div>
+        <div class="yeux"><span class="oeil"></span><span class="oeil"></span></div>
+        <div class="bouche"></div>
+      </div>
     </div>
     <span class="zzz">z Z</span>
   </div>
@@ -203,6 +233,7 @@ function afficher() {
   const h = humeur();
   $("puru").dataset.humeur = h;
   $("scene").classList.toggle("dort", h === "endormi");
+  $("scene").dataset.humeur = h;                               // pour adapter l'ombre
   $("humeur").textContent = "Humeur : " + NOMS[h];
   $("bBonheur").style.width = etat.bonheur + "%";
   $("bEnergie").style.width = etat.energie + "%";
@@ -242,13 +273,14 @@ function lancerBlops(nombre) {
   }
 }
 
-/* Joue une animation courte (boing, raté, grogne) sur Puru */
+/* Joue une animation courte (boing, raté, grogne) sur la forme de Puru,
+   pendant qu'il continue de flotter */
 function animer(nom) {
-  const p = $("puru");
-  p.classList.remove("boing", "rate", "grogne");
-  void p.offsetWidth;                                          // astuce pour relancer l'animation
-  p.classList.add(nom);
-  setTimeout(() => p.classList.remove(nom), 800);
+  const f = $("forme");
+  f.classList.remove("boing", "rate", "grogne");
+  void f.offsetWidth;                                          // astuce pour relancer l'animation
+  f.classList.add(nom);
+  setTimeout(() => f.classList.remove(nom), 1200);
 }
 
 /* =========================================================
