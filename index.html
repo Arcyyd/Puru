@@ -72,6 +72,7 @@ h1{margin:0;font-size:32px;font-weight:600;line-height:1.05;letter-spacing:.5px}
 .compteur{margin:0;font-size:15px;color:var(--doux)}
 .compteur b{font-size:22px;font-weight:600;color:var(--ink);margin-left:4px}
 .astuce{margin:2px 0 0;font-size:13px;color:var(--doux)}
+.version{margin:2px 0 0;font-size:13px;color:rgba(169,175,217,.5)}
 </style>
 </head>
 <body>
@@ -119,6 +120,7 @@ h1{margin:0;font-size:32px;font-weight:600;line-height:1.05;letter-spacing:.5px}
   <footer class="pied">
     <p class="compteur">Blops perdus :<b id="nBlops">0</b></p>
     <p class="astuce">Tapote-le, ou garde le doigt dessus et tire.</p>
+    <p class="version" id="version"></p>
   </footer>
 </main>
 
@@ -414,7 +416,28 @@ function boucle(maintenant) {
 }
 
 /* =========================================================
-   9. DÉMARRAGE
+   9. MISE À JOUR AUTOMATIQUE
+   L'iPhone garde souvent l'ancienne version en mémoire.
+   À chaque ouverture, Puru va lire la version en ligne (sans passer par la mémoire)
+   et, si elle est plus récente, il se recharge tout seul.
+   → À chaque modification du fichier, il suffit de changer le numéro ci-dessous.
+   ========================================================= */
+const VERSION = "7";
+$("version").textContent = "version " + VERSION;
+function verifierMiseAJour() {
+  fetch(location.pathname + "?verif=" + Date.now(), { cache: "no-store" })
+    .then(r => r.ok ? r.text() : "")
+    .then(texte => {
+      const trouve = texte.match(/const VERSION = "([^"]+)"/);
+      if (trouve && trouve[1] !== VERSION) location.replace(location.pathname + "?v=" + trouve[1]);
+    })
+    .catch(() => {});                                          // pas de réseau : on garde la version actuelle
+}
+verifierMiseAJour();
+document.addEventListener("visibilitychange", () => { if (!document.hidden) verifierMiseAJour(); });
+
+/* =========================================================
+   10. DÉMARRAGE
    ========================================================= */
 afficher();
 parler(auHasard(PHRASES.seul));
