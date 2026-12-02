@@ -48,16 +48,6 @@ h1{margin:0;font-size:32px;font-weight:600;line-height:1.05;letter-spacing:.5px}
 .ombre{position:absolute;left:75px;bottom:4px;width:130px;height:18px;border-radius:50%;background:rgba(255,79,216,.22);filter:blur(8px);will-change:transform,opacity}
 .erreur{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--doux);font-size:15px}
 
-/* ---- Le visage, posé sur l'avant de la gelée et déplacé par le script ----
-   L'ouverture (--o, de 0 à 1) est calculée en continu : plus on tire Puru,
-   plus ses yeux s'écarquillent et sa bouche s'arrondit, sans à-coup */
-.visage{--o:0;position:absolute;left:0;top:0;width:100px;height:60px;margin:-30px 0 0 -50px;pointer-events:none;will-change:transform}
-.yeux{position:absolute;top:0;left:0;right:0;display:flex;justify-content:center;gap:38px}
-.oeil{width:24px;height:calc(30px + 5px * var(--o));border-radius:50%;background:#f6f4ff;position:relative;box-shadow:0 2px 6px rgba(10,10,40,.35)}
-.oeil::after{content:"";position:absolute;border-radius:50%;background:#160c30;
-  width:calc(11px - 3px * var(--o));height:calc(13px - 5px * var(--o));left:calc(7px + 1.5px * var(--o));top:calc(9px + 4px * var(--o))}
-.bouche{position:absolute;top:34px;left:50%;width:40px;height:28px;margin-left:-20px;overflow:visible}
-
 /* ---- Les « blops » : petits morceaux qui se détachent ---- */
 .blop{position:absolute;width:var(--t);height:var(--t);border-radius:50%;pointer-events:none;
   background:radial-gradient(circle at 35% 30%,rgba(170,185,255,.95),rgba(60,75,190,.9) 45%,rgba(20,26,90,.9));box-shadow:0 0 10px rgba(255,79,216,.6);
@@ -84,10 +74,6 @@ h1{margin:0;font-size:32px;font-weight:600;line-height:1.05;letter-spacing:.5px}
   <div class="scene" id="scene" role="button" aria-label="Tapoter ou étirer Puru">
     <div class="ombre" id="ombre"></div>
     <canvas id="toile"></canvas>
-    <div class="visage" id="visage">
-      <div class="yeux"><span class="oeil"></span><span class="oeil"></span></div>
-      <svg class="bouche" viewBox="-20 -14 40 28" aria-hidden="true"><path id="bouche" fill="none" stroke="#f6f4ff" stroke-width="4" stroke-linecap="round"/></svg>
-    </div>
   </div>
 
   <footer class="pied">
@@ -266,7 +252,7 @@ const pos = new Float32Array(N * 3), nor = new Float32Array(N * 3);
 const indices = new Uint16Array(F * 3);
 sphere.faces.forEach((f, i) => indices.set(f, i * 3));
 
-let bufPos, bufNor, uCentre, uEchelle, uTaille, nbIndices = F * 3;
+let bufPos, bufNor, uCentre, uEchelle, uTaille, uOuv, nbIndices = F * 3;
 if (!gl) {
   const m = document.createElement("div"); m.className = "erreur";
   m.textContent = "Ton téléphone n'arrive pas à afficher Puru en 3D.";
@@ -274,19 +260,34 @@ if (!gl) {
 } else {
   // Programme du « sommet » : place chaque point à l'écran, avec une légère perspective
   const vs = `
-    attribute vec3 aPos; attribute vec3 aNor;
+    attribute vec3 aPos; attribute vec3 aNor; attribute vec3 aDir;
     uniform vec2 uCentre; uniform float uEchelle; uniform vec2 uTaille;
-    varying vec3 vNor; varying vec3 vPos;
+    varying vec3 vNor; varying vec3 vPos; varying vec3 vDir;
     void main() {
       float persp = 6.0 / (6.0 - aPos.z);                        // ce qui est devant paraît un peu plus gros
       vec2 px = uCentre + vec2(aPos.x, -aPos.y) * uEchelle * persp;
       gl_Position = vec4(px.x / uTaille.x * 2.0 - 1.0, 1.0 - px.y / uTaille.y * 2.0, -aPos.z * 0.2, 1.0);
-      vNor = aNor; vPos = aPos;
+      vNor = aNor; vPos = aPos; vDir = aDir;   // vDir = « adresse » du point sur la boule, pour y peindre le visage
     }`;
   // Programme du « pixel » : la couleur de la gelée selon la lumière
   const fs = `
     precision mediump float;
-    varying vec3 vNor; varying vec3 vPos;
+    varying vec3 vNor; varying vec3 vPos; varying vec3 vDir;
+    uniform float uOuv;                                          // ouverture du visage : 0 = sourire, 1 = « o »
+    const float AA = 0.012;                                      // largeur de l'adoucissement des contours
+
+    // Distance à un arc de cercle (centre c, rayon r, ouvert de « demi » radians de chaque côté du bas)
+    float arc(vec2 p, vec2 c, float r, float demi, float ep) {
+      vec2 q = p - c;
+      float a = atan(q.x, -q.y);                                 // 0 = tout en bas du cercle
+      if (abs(a) < demi) return abs(length(q) - r) - ep;
+      vec2 bout = c + r * vec2(sin(demi) * sign(q.x), -cos(demi));
+      return length(p - bout) - ep;
+    }
+    // Distance (approchée) à une ellipse pleine
+    float ellipse(vec2 p, vec2 c, vec2 r) { return (length((p - c) / r) - 1.0) * min(r.x, r.y); }
+    float plein(float d) { return 1.0 - smoothstep(-AA, AA, d); }  // 1 dedans, 0 dehors, bord adouci
+
     void main() {
       vec3 n = normalize(vNor);
       vec3 vue = vec3(0.0, 0.0, 1.0);
@@ -302,6 +303,27 @@ if (!gl) {
       // bord rose néon, discret : seulement tout au bord, et moins fort
       float bord = pow(1.0 - face, 3.5);
       couleur += vec3(1.0, 0.31, 0.85) * bord * 0.55;
+      // ---- LE VISAGE, peint directement sur la surface de la gelée ----
+      // On le dessine dans les « coordonnées de la boule » (vDir) : quand la gelée
+      // se déforme, le visage se déforme avec elle, comme un dessin sur un ballon.
+      vec2 uv = vDir.xy;
+      float devant = smoothstep(0.0, 0.15, vDir.z);              // le visage n'existe que sur l'avant
+      float o = uOuv;
+      vec2 rOeil = vec2(0.135, 0.17 + 0.035 * o);                // les yeux s'écarquillent quand on tire
+      vec2 rPup = vec2(0.06 - 0.018 * o, 0.074 - 0.03 * o);     // les pupilles rétrécissent
+      float blanc = 0.0, pupille = 0.0;
+      for (int i = 0; i < 2; i++) {
+        float cote = i == 0 ? -1.0 : 1.0;
+        vec2 c = vec2(0.3 * cote, 0.15);
+        blanc = max(blanc, plein(ellipse(uv, c, rOeil)));
+        pupille = max(pupille, plein(ellipse(uv, c + vec2(0.016, -0.014), rPup)));
+      }
+      // la bouche : un arc qui passe du sourire au « o » en glissant (centre, rayon et ouverture interpolés)
+      float bouche = plein(arc(uv, vec2(0.0, mix(0.03, -0.17, o)), mix(0.19, 0.055, o), mix(0.55, 3.1416, o), 0.021));
+      vec3 blancCouleur = vec3(0.96, 0.95, 1.0) * (0.82 + 0.18 * diffus);
+      couleur = mix(couleur, blancCouleur, max(blanc, bouche) * devant);
+      couleur = mix(couleur, vec3(0.08, 0.04, 0.18), pupille * devant);
+
       // reflets brillants de surface mouillée (un net, un plus large)
       vec3 h = normalize(lum + vue);
       float brille = pow(max(dot(n, h), 0.0), 45.0);
@@ -310,7 +332,7 @@ if (!gl) {
       // petit reflet secondaire en bas à droite, rose
       vec3 h2 = normalize(normalize(vec3(0.6, -0.5, 0.6)) + vue);
       couleur += vec3(1.0, 0.45, 0.9) * pow(max(dot(n, h2), 0.0), 60.0) * 0.6;
-      float alpha = 0.9 + bord * 0.1;
+      float alpha = max(0.9 + bord * 0.1, max(blanc, bouche) * devant);
       gl_FragColor = vec4(couleur, alpha);
     }`;
   const compiler = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
@@ -321,7 +343,11 @@ if (!gl) {
   gl.linkProgram(prog); gl.useProgram(prog);
 
   bufPos = gl.createBuffer(); bufNor = gl.createBuffer();
-  const aPos = gl.getAttribLocation(prog, "aPos"), aNor = gl.getAttribLocation(prog, "aNor");
+  const aPos = gl.getAttribLocation(prog, "aPos"), aNor = gl.getAttribLocation(prog, "aNor"), aDir = gl.getAttribLocation(prog, "aDir");
+  // la direction de repos de chaque point ne change jamais : envoyée une seule fois
+  const bufDir = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, bufDir); gl.bufferData(gl.ARRAY_BUFFER, dir, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(aDir); gl.vertexAttribPointer(aDir, 3, gl.FLOAT, false, 0, 0);
   gl.bindBuffer(gl.ARRAY_BUFFER, bufPos); gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 0, 0);
   gl.bindBuffer(gl.ARRAY_BUFFER, bufNor); gl.enableVertexAttribArray(aNor); gl.vertexAttribPointer(aNor, 3, gl.FLOAT, false, 0, 0);
   const bufIdx = gl.createBuffer();
@@ -329,6 +355,7 @@ if (!gl) {
   uCentre = gl.getUniformLocation(prog, "uCentre");
   uEchelle = gl.getUniformLocation(prog, "uEchelle");
   uTaille = gl.getUniformLocation(prog, "uTaille");
+  uOuv = gl.getUniformLocation(prog, "uOuv");
   gl.uniform2f(uTaille, 680, 800);
   gl.viewport(0, 0, toile.width, toile.height);
   gl.enable(gl.DEPTH_TEST);
@@ -414,40 +441,61 @@ function tapoter(m) {
 }
 
 // ATTRAPER ET ÉTIRER
-$("scene").addEventListener("pointerdown", ev => {
+// Sur iPhone on utilise directement les événements « tactiles » (plus fiables que
+// les événements « pointeur », que Safari annulait parfois en plein geste) ;
+// la souris (ordinateur) garde les événements pointeur.
+function debutPrise(ev, id) {
   const m = versScene(ev);
-  if (Math.hypot((m.x - centre.x) / ECHELLE, (m.y - centre.y) / ECHELLE) > 1.35) return;   // à côté de Puru
-  $("scene").setPointerCapture(ev.pointerId);
+  if (Math.hypot((m.x - centre.x) / ECHELLE, (m.y - centre.y) / ECHELLE) > 1.35) return false;   // à côté de Puru
   const g = directionTouchee(m);
-  prise = { id: ev.pointerId, m0: m, dx: 0, dy: 0, gx: g.x, gy: g.y, gz: g.z,
-            debut: performance.now(), loin: 0, a_parle: false };
+  prise = { id, m0: m, dx: 0, dy: 0, gx: g.x, gy: g.y, gz: g.z, debut: performance.now(), loin: 0, a_parle: false };
   $("scene").classList.add("tient");
-});
-$("scene").addEventListener("pointermove", ev => {
-  if (!prise || ev.pointerId !== prise.id) return;
+  return true;
+}
+function bougerPrise(ev) {
   const m = versScene(ev);
   prise.dx = m.x - prise.m0.x; prise.dy = m.y - prise.m0.y;
   const dist = Math.hypot(prise.dx, prise.dy);
   prise.loin = Math.max(prise.loin, dist);
   if (!prise.a_parle && dist > 70) { prise.a_parle = true; parler(auHasard(PHRASES.etire)); }
   if (dist > SEUIL_ARRACHE) arracher();
-});
-function lacher() { prise = null; $("scene").classList.remove("tient"); }
-// Sur iPhone, Safari peut décider qu'un geste est un défilement ou un appui long
-// et « annuler » le doigt : Puru se relâchait alors tout seul.
-// On bloque ces comportements du navigateur sur la scène pour garder le contrôle du doigt.
-const bloquer = ev => { if (ev.cancelable) ev.preventDefault(); };
-$("scene").addEventListener("touchstart", bloquer, { passive: false });
-$("scene").addEventListener("touchmove", bloquer, { passive: false });
-document.addEventListener("touchmove", ev => { if (prise) bloquer(ev); }, { passive: false });
-$("scene").addEventListener("contextmenu", bloquer);
-$("scene").addEventListener("pointerup", ev => {
-  if (!prise || ev.pointerId !== prise.id) return;
-  const appuiBref = prise.loin < 10 && performance.now() - prise.debut < 350, m = prise.m0;
+}
+function finPrise(annule) {
+  const appuiBref = !annule && prise.loin < 10 && performance.now() - prise.debut < 350, m = prise.m0;
   lacher();                                                    // relâché : la gelée revient en tremblant toute seule
   if (appuiBref) tapoter(m);
+}
+function lacher() { prise = null; $("scene").classList.remove("tient"); }
+
+// --- Doigt (iPhone) ---
+const doigt = (liste, id) => { for (const t of liste) if (t.identifier === id) return t; return null; };
+$("scene").addEventListener("touchstart", ev => {
+  ev.preventDefault();                                         // empêche Safari de défiler, zoomer ou ouvrir un menu
+  if (prise) return;                                           // un seul doigt à la fois
+  const t = ev.changedTouches[0];
+  debutPrise(t, "t" + t.identifier);
+}, { passive: false });
+document.addEventListener("touchmove", ev => {
+  if (!prise || prise.id[0] !== "t") return;
+  ev.preventDefault();
+  const t = doigt(ev.touches, +prise.id.slice(1));
+  if (t) bougerPrise(t);
+}, { passive: false });
+document.addEventListener("touchend", ev => {
+  if (prise && prise.id[0] === "t" && doigt(ev.changedTouches, +prise.id.slice(1))) finPrise(false);
 });
-$("scene").addEventListener("pointercancel", lacher);
+document.addEventListener("touchcancel", ev => {
+  if (prise && prise.id[0] === "t" && doigt(ev.changedTouches, +prise.id.slice(1))) finPrise(true);
+});
+
+// --- Souris (ordinateur) ---
+$("scene").addEventListener("pointerdown", ev => {
+  if (ev.pointerType !== "mouse" || prise) return;
+  if (debutPrise(ev, "p" + ev.pointerId)) $("scene").setPointerCapture(ev.pointerId);
+});
+$("scene").addEventListener("pointermove", ev => { if (prise && prise.id === "p" + ev.pointerId) bougerPrise(ev); });
+$("scene").addEventListener("pointerup", ev => { if (prise && prise.id === "p" + ev.pointerId) finPrise(false); });
+$("scene").addEventListener("contextmenu", ev => ev.preventDefault());
 
 // Tiré trop loin : le bout étiré se détache et part vers le doigt
 function arracher() {
@@ -473,10 +521,6 @@ function arracher() {
 /* =========================================================
    9. LA BOUCLE D'ANIMATION (une image à chaque rafraîchissement d'écran)
    ========================================================= */
-// Le point de la surface où est posé le visage : celui qui regarde vers nous, un peu au-dessus du milieu
-let pointVisage = 0;
-{ let s = -2; for (let i = 0; i < N; i++) { const v = dir[i*3+1] * 0.15 + dir[i*3+2]; if (v > s) { s = v; pointVisage = i; } } }
-
 function boucle(maintenant) {
   const dt = Math.min(0.05, (maintenant - dernier) / 1000);    // temps écoulé (limité si l'appli était en pause)
   dernier = maintenant;
@@ -492,8 +536,13 @@ function boucle(maintenant) {
     pos[k+2] = z * FORME[2] * ondule + dec[k+2];
   }
 
+  // L'expression : plus on tire, plus la bouche s'ouvre (en douceur) — envoyée au dessin 3D
+  const cibleOuv = prise ? Math.min(1, Math.max(0, (Math.hypot(prise.dx, prise.dy) - 15) / 110)) : 0;
+  ouverture += (cibleOuv - ouverture) * (1 - Math.exp(-dt * 7));
+
   if (gl) {
     calculerNormales();
+    gl.uniform1f(uOuv, ouverture);
     gl.bindBuffer(gl.ARRAY_BUFFER, bufPos); gl.bufferData(gl.ARRAY_BUFFER, pos, gl.DYNAMIC_DRAW);
     gl.bindBuffer(gl.ARRAY_BUFFER, bufNor); gl.bufferData(gl.ARRAY_BUFFER, nor, gl.DYNAMIC_DRAW);
     gl.uniform2f(uCentre, centre.x + DECALAGE.x, centre.y + DECALAGE.y);
@@ -502,21 +551,7 @@ function boucle(maintenant) {
     gl.drawElements(gl.TRIANGLES, nbIndices, gl.UNSIGNED_SHORT, 0);
   }
 
-  // L'expression : plus on tire, plus la bouche s'ouvre (en douceur)
-  const cibleOuv = prise ? Math.min(1, Math.max(0, (Math.hypot(prise.dx, prise.dy) - 15) / 110)) : 0;
-  ouverture += (cibleOuv - ouverture) * (1 - Math.exp(-dt * 7));
-  $("visage").style.setProperty("--o", ouverture.toFixed(3));
-  const o = ouverture, w = 15 - 7 * o, dyB = -4 * o, haut = 8 - 18.7 * o, bas = 8 + 2.7 * o, cxB = w * (0.5 + 0.5 * o);
   const f = v => v.toFixed(2);
-  $("bouche").setAttribute("d",
-    `M${f(-w)},${f(dyB)} C${f(-cxB)},${f(dyB + haut)} ${f(cxB)},${f(dyB + haut)} ${f(w)},${f(dyB)} ` +
-    `C${f(cxB)},${f(dyB + bas)} ${f(-cxB)},${f(dyB + bas)} ${f(-w)},${f(dyB)}`);
-
-  // Le visage est collé à la surface : il suit le point de devant quand la gelée se déforme
-  const kv = pointVisage * 3, pv = aLEcran(pos[kv], pos[kv+1], pos[kv+2]);
-  const penche = Math.max(-25, Math.min(25, dec[kv] * 30));
-  $("visage").style.transform = `translate(${f(pv.x)}px, ${f(pv.y + 4)}px) rotate(${f(penche)}deg)`;
-
   // L'ombre : plus petite et plus pâle quand Puru est haut
   const hauteur = Math.max(0, Math.min(1, (repos.y + 14 - centre.y) / 40));
   $("ombre").style.transform = `translateX(${f(centre.x - repos.x)}px) scale(${(1.1 - 0.35 * hauteur).toFixed(3)})`;
@@ -532,7 +567,7 @@ function boucle(maintenant) {
    et, si elle est plus récente, il se recharge tout seul.
    → À chaque modification du fichier, il suffit de changer le numéro ci-dessous.
    ========================================================= */
-const VERSION = "9";
+const VERSION = "10";
 $("version").textContent = "version " + VERSION;
 function verifierMiseAJour() {
   fetch(location.pathname + "?verif=" + Date.now(), { cache: "no-store" })
