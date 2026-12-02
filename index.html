@@ -103,6 +103,40 @@ header{width:100%;max-width:420px}
 .actions .principal{background:linear-gradient(135deg,#4a58d8,var(--neon));color:#fff}
 .actions .secondaire{background:rgba(255,255,255,.1);color:var(--ink)}
 
+/* ---- Pastille du mode, sous le titre ---- */
+.btnMode{margin:4px auto 0;display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:4px 12px;border-radius:16px;
+  border:1px solid rgba(255,79,216,.3);background:rgba(255,255,255,.05);color:var(--doux);font:14px "Fredoka",system-ui,sans-serif;cursor:pointer}
+.btnMode b{color:var(--ink);font-weight:600}
+/* Menu des modes */
+.choixModes{display:grid;gap:8px;margin-top:12px}
+.choixModes button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:56px;padding:10px 14px;border-radius:16px;
+  border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.05);color:var(--ink);font:600 16px "Fredoka",system-ui,sans-serif;text-align:left;cursor:pointer}
+.choixModes button span{font-weight:400;font-size:13px;color:var(--doux)}
+.choixModes button[aria-pressed=true]{border-color:var(--neon);background:rgba(255,79,216,.12)}
+
+/* ---- Carte de session de concentration (visible seulement dans ce mode) ---- */
+.session{display:none;width:min(340px,90vw);margin:0 auto 8px;padding:10px 14px;border-radius:18px;background:rgba(255,255,255,.06);
+  border:1px solid rgba(255,79,216,.25);align-items:center;gap:12px}
+.session.visible{display:flex}
+.session .temps{font-size:28px;font-weight:600;font-variant-numeric:tabular-nums;min-width:86px}
+.session .etape{flex:1;font-size:14px;color:var(--doux);line-height:1.3}
+.session .etape b{display:block;color:var(--ink);font-size:15px}
+.session button{min-height:44px;padding:0 14px;border:0;border-radius:14px;background:linear-gradient(135deg,#4a58d8,var(--neon));color:#fff;font:600 15px "Fredoka",system-ui,sans-serif;cursor:pointer}
+.session button.arreter{background:rgba(255,255,255,.12)}
+
+/* ---- Réglages : horaires, jours, tâches, session ---- */
+.horaire{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:15px}
+.horaire input[type=time]{width:auto;min-width:110px}
+.jours{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.jours button{width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.15);background:transparent;color:var(--doux);font:600 14px "Fredoka",system-ui,sans-serif;cursor:pointer}
+.jours button[aria-pressed=true]{background:rgba(255,79,216,.2);border-color:var(--neon);color:var(--ink)}
+.interrupteur{display:flex;align-items:center;gap:10px;font-size:15px;cursor:pointer}
+.interrupteur input{width:22px;height:22px;accent-color:#ff4fd8}
+.taches li.fait span{text-decoration:line-through;color:rgba(169,175,217,.6)}
+.taches li .cocher{min-width:44px;background:rgba(255,255,255,.08);color:var(--ink)}
+.grilleSession{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.grilleSession label{display:grid;gap:4px;font-size:13px;color:var(--doux)}
+
 /* ---- Zone de discussion : un champ de texte et un bouton ---- */
 .discussion{display:flex;gap:8px;width:min(340px,90vw);margin:10px auto 0}
 .discussion input{flex:1;min-height:44px;padding:10px 14px;border-radius:22px;border:1px solid rgba(255,79,216,.35);
@@ -118,6 +152,7 @@ header{width:100%;max-width:420px}
 <main class="app">
   <header>
     <h1>Puru</h1>
+    <button class="btnMode" id="btnMode" type="button" aria-haspopup="dialog">Mode <b id="nomMode">libre</b> ▾</button>
     <button class="btnReglages" id="btnReglages" type="button" aria-label="Réglages de Puru">⚙︎</button>
   </header>
 
@@ -130,6 +165,12 @@ header{width:100%;max-width:420px}
   </div>
 
   <footer class="pied">
+    <!-- Session de concentration : minuteur + bouton (visible seulement en mode concentration) -->
+    <div class="session" id="carteSession" aria-live="polite">
+      <div class="temps" id="sessionTemps">25:00</div>
+      <div class="etape" id="sessionEtape"><b>Prêt ?</b>4 cycles de 25 min</div>
+      <button id="sessionBouton" type="button">Démarrer</button>
+    </div>
     <p class="compteur">Blops perdus :<b id="nBlops">0</b></p>
     <p class="astuce">Tapote-le, étire-le, ou parle-lui.</p>
     <form class="discussion" id="discussion" autocomplete="off">
@@ -139,6 +180,22 @@ header{width:100%;max-width:420px}
     <p class="version" id="version"></p>
   </footer>
 </main>
+
+<!-- Menu de choix du mode -->
+<div class="panneau" id="panneauModes" role="dialog" aria-modal="true" aria-labelledby="titreModes">
+  <div class="feuille">
+    <h2 id="titreModes">Mode de Puru</h2>
+    <p class="aide">En automatique, Puru suit les horaires des réglages. Choisir un mode le garde jusqu'à ce que tu repasses en automatique.</p>
+    <div class="choixModes" id="choixModes">
+      <button type="button" data-mode="auto">Automatique<span>Selon tes horaires (réglages ⚙︎)</span></button>
+      <button type="button" data-mode="libre">Libre<span>Puru normal, joueur et bavard</span></button>
+      <button type="button" data-mode="repos">Repos<span>Il dort, et râle gentiment si tu le déranges</span></button>
+      <button type="button" data-mode="travail">Travail<span>Il te rappelle tes tâches et t'aide à réfléchir</span></button>
+      <button type="button" data-mode="concentration">Concentration<span>Une session minutée, il t'encourage</span></button>
+    </div>
+    <div class="actions"><button class="secondaire" id="fermerModes" type="button">Fermer</button></div>
+  </div>
+</div>
 
 <!-- Panneau de réglages : ce que Puru sait de toi, de lui-même, et ses souvenirs -->
 <div class="panneau" id="panneau" role="dialog" aria-modal="true" aria-labelledby="titreReglages">
@@ -163,6 +220,29 @@ header{width:100%;max-width:420px}
       <input id="nouveauSouvenir" type="text" maxlength="200" placeholder="Ex. : je fais de la moto">
       <button id="ajouterSouvenir" type="button">Ajouter</button>
     </div>
+
+    <h3>Horaires des modes</h3>
+    <p class="aide">Utilisés quand le mode est sur « Automatique ». Mets les mêmes que tes modes de l'iPhone pour qu'ils restent synchronisés.</p>
+    <div class="horaire">Repos de <input id="reposDebut" type="time"> à <input id="reposFin" type="time"></div>
+    <div class="horaire" style="margin-top:10px">Travail de <input id="travailDebut" type="time"> à <input id="travailFin" type="time"></div>
+    <div class="jours" id="joursTravail" aria-label="Jours de travail"></div>
+
+    <h3>Tâches</h3>
+    <p class="aide">Puru te les rappelle en mode travail. Tu peux aussi lui dire : « Ajoute à mes tâches : … ».</p>
+    <ul class="souvenirs taches" id="listeTaches"></ul>
+    <div class="ligneAjout">
+      <input id="nouvelleTache" type="text" maxlength="200" placeholder="Ex. : envoyer 3 candidatures">
+      <button id="ajouterTache" type="button">Ajouter</button>
+    </div>
+
+    <h3>Session de concentration</h3>
+    <div class="grilleSession">
+      <label>Travail (min)<input id="sessTravail" type="number" min="5" max="120" inputmode="numeric"></label>
+      <label>Pause (min)<input id="sessPause" type="number" min="1" max="60" inputmode="numeric"></label>
+      <label>Cycles<input id="sessCycles" type="number" min="1" max="12" inputmode="numeric"></label>
+    </div>
+    <p class="aide" style="margin-top:10px">Objectif de la session (facultatif)</p>
+    <input id="sessObjectif" type="text" maxlength="200" placeholder="Ex. : finir le dossier de candidature">
 
     <h3>Consommation</h3>
     <p class="aide">Estimation à partir des chiffres renvoyés par Cloudflare. Le quota gratuit (10 000 neurones) se remet à zéro chaque nuit vers 1 h.</p>
@@ -190,6 +270,11 @@ const PHRASES = {
   tapote:  ["Hihi, ça chatouille !", "Encore !", "Oh ! J'ai tremblé sans rien perdre. Record.", "Bloup ! Ça, c'était élégant."],
   rate:    ["Oups… j'ai encore perdu un morceau de moi.", "Je voulais faire un saut. J'ai juste dégouliné.", "Ne regarde pas, je me recolle."],
   etire:   ["Hé ! Doucement !", "Je suis élastique, pas infini !", "Ouuuh, je m'allonge…"],
+  dort:    ["Mmmh… laisse-moi dormir…", "Zzz… cinq minutes de plus…", "Chut… je suis une flaque endormie…", "Hmpf… c'est l'heure du repos, tu sais…"],
+  dortEtire: ["Hé… on ne tire pas une gelée qui dort…", "Mmmh… je suis tout mou, c'est normal, je dors…"],
+  travail: ["Mode travail ! On regarde ta liste ensemble ?", "Je suis prêt à réfléchir avec toi. Par quoi on commence ?"],
+  libre:   ["Pause ! Je redeviens une gelée libre.", "Fini le sérieux, je flotte à nouveau n'importe comment."],
+  reveil:  ["Bâillement… Bonjour ! J'ai rêvé que j'étais carré.", "Je suis réveillé ! Enfin… presque."],
   arrache: ["Aïe ! Tu m'as arraché un bout !", "Bon. Je suis un peu plus petit maintenant.", "Rends-moi ce morceau !… Non, garde-le."]
 };
 const auHasard = liste => liste[Math.floor(Math.random() * liste.length)];
@@ -199,7 +284,14 @@ const auHasard = liste => liste[Math.floor(Math.random() * liste.length)];
    ========================================================= */
 const CLE = "puru-v0";
 // blops : morceaux perdus — profil : qui tu es — perso : ajouts à sa personnalité — souvenirs : ce qu'il retient
-let etat = { blops: 0, profil: "", perso: "", souvenirs: [], conso: { jour: "", echanges: 0, neurones: 0, dernier: null } };
+let etat = {
+  blops: 0, profil: "", perso: "", souvenirs: [], conso: { jour: "", echanges: 0, neurones: 0, dernier: null },
+  modeChoisi: "auto",                                          // "auto" ou un mode imposé à la main
+  horaires: { reposDebut: "23:00", reposFin: "07:00", travailDebut: "09:00", travailFin: "18:00", jours: [1, 2, 3, 4, 5] },
+  taches: [],                                                  // [{ texte, fait }]
+  session: { travail: 25, pause: 5, cycles: 4, objectif: "" }, // réglages de la session de concentration
+  sessionEnCours: null                                         // { debut } quand une session tourne
+};
 try {
   const lu = JSON.parse(localStorage.getItem(CLE));
   if (lu) {
@@ -208,6 +300,11 @@ try {
     etat.perso = typeof lu.perso === "string" ? lu.perso : "";
     etat.souvenirs = Array.isArray(lu.souvenirs) ? lu.souvenirs.filter(x => typeof x === "string") : [];
     if (lu.conso && typeof lu.conso === "object") etat.conso = Object.assign(etat.conso, lu.conso);
+    if (["auto", "libre", "repos", "travail", "concentration"].includes(lu.modeChoisi)) etat.modeChoisi = lu.modeChoisi;
+    if (lu.horaires && typeof lu.horaires === "object") etat.horaires = Object.assign(etat.horaires, lu.horaires);
+    if (Array.isArray(lu.taches)) etat.taches = lu.taches.filter(t => t && typeof t.texte === "string").map(t => ({ texte: t.texte, fait: !!t.fait }));
+    if (lu.session && typeof lu.session === "object") etat.session = Object.assign(etat.session, lu.session);
+    if (lu.sessionEnCours && typeof lu.sessionEnCours.debut === "number") etat.sessionEnCours = lu.sessionEnCours;
   }
 } catch (e) {}
 const SOUVENIRS_MAX = 30;                                       // au-delà, les plus anciens sont oubliés
@@ -293,12 +390,13 @@ const doux = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0.4
 const repos = { x: 140, y: 140 }, centre = { x: 140, y: 140 };
 const tirCentre = { x: 0, y: 0, vx: 0, vy: 0 };
 let phase = 0, temps = 0, dernier = performance.now(), ouverture = 0;
+let sommeil = 0, ampFlotte = 14, basFlotte = 0;      // sommeil : 0 éveillé → 1 endormi ; flottement selon le mode
 let prise = null;                // infos sur le doigt pendant qu'on le tient (null = personne ne le tient)
 
 function pas(dt) {
   // a) Le flottement : le centre monte et descend doucement
   phase += dt * 2 * Math.PI / 3.6;
-  const flotte = -14 * doux * Math.sin(phase) * (prise ? 0.3 : 1);
+  const flotte = basFlotte - ampFlotte * doux * Math.sin(phase) * (prise ? 0.3 : 1);
   // b) Le centre suit un peu le doigt (ressort mou)
   const cx = prise ? prise.dx * 0.25 : 0, cy = prise ? prise.dy * 0.25 : 0;
   tirCentre.vx += ((cx - tirCentre.x) * 90 - tirCentre.vx * 9) * dt;
@@ -525,7 +623,7 @@ const pos = new Float32Array(N * 3), nor = new Float32Array(N * 3);
 const indices = new Uint16Array(F * 3);
 sphere.faces.forEach((f, i) => indices.set(f, i * 3));
 
-let bufPos, bufNor, uCentre, uEchelle, uTaille, uOuv, nbIndices = F * 3;
+let bufPos, bufNor, uCentre, uEchelle, uTaille, uOuv, uDort, nbIndices = F * 3;
 if (!gl) {
   const m = document.createElement("div"); m.className = "erreur";
   m.textContent = "Ton téléphone n'arrive pas à afficher Puru en 3D.";
@@ -547,6 +645,7 @@ if (!gl) {
     precision mediump float;
     varying vec3 vNor; varying vec3 vPos; varying vec3 vDir;
     uniform float uOuv;                                          // ouverture du visage : 0 = sourire, 1 = « o »
+    uniform float uDort;                                         // 0 = yeux ouverts, 1 = yeux fermés (il dort)
     const float AA = 0.012;                                      // largeur de l'adoucissement des contours
 
     // Distance à un arc de cercle (centre c, rayon r, ouvert de « demi » radians de chaque côté du bas)
@@ -591,6 +690,14 @@ if (!gl) {
         blanc = max(blanc, plein(ellipse(uv, c, rOeil)));
         pupille = max(pupille, plein(ellipse(uv, c + vec2(0.016, -0.014), rPup)));
       }
+      // il dort : les yeux deviennent deux petits traits courbés, les pupilles disparaissent
+      float ferme = 0.0;
+      for (int i = 0; i < 2; i++) {
+        float cote = i == 0 ? -1.0 : 1.0;
+        ferme = max(ferme, plein(arc(uv, vec2(0.3 * cote, 0.2), 0.11, 1.1, 0.017)));
+      }
+      blanc = mix(blanc, ferme, uDort);
+      pupille *= 1.0 - uDort;
       // la bouche : un arc qui passe du sourire au « o » en glissant (centre, rayon et ouverture interpolés)
       float bouche = plein(arc(uv, vec2(0.0, mix(0.03, -0.17, o)), mix(0.19, 0.055, o), mix(0.55, 3.1416, o), 0.021));
       vec3 blancCouleur = vec3(0.96, 0.95, 1.0) * (0.82 + 0.18 * diffus);
@@ -629,6 +736,7 @@ if (!gl) {
   uEchelle = gl.getUniformLocation(prog, "uEchelle");
   uTaille = gl.getUniformLocation(prog, "uTaille");
   uOuv = gl.getUniformLocation(prog, "uOuv");
+  uDort = gl.getUniformLocation(prog, "uDort");
   gl.uniform2f(uTaille, 680, 800);
   gl.viewport(0, 0, toile.width, toile.height);
   gl.enable(gl.DEPTH_TEST);
@@ -687,6 +795,12 @@ function directionTouchee(m) {
 
 // TAPOTER : une onde part de l'endroit touché et traverse la gelée
 function tapoter(m) {
+  // en mode repos : il ne se réveille pas, il râle gentiment et ne perd pas de blops
+  if (modeActuel() === "repos") {
+    for (let i = 0; i < N * 3; i += 3) { vit[i] += dir[i] * 0.5; vit[i+1] += dir[i+1] * 0.5; vit[i+2] += dir[i+2] * 0.5; }
+    parler(auHasard(PHRASES.dort));
+    return;
+  }
   const g = directionTouchee(m);
   const rate = Math.random() < 0.2;                            // 1 fois sur 5, il rate son coup
   // Plus il tremble déjà, moins un nouveau tapotement a d'effet
@@ -730,7 +844,7 @@ function bougerPrise(ev) {
   prise.dx = m.x - prise.m0.x; prise.dy = m.y - prise.m0.y;
   const dist = Math.hypot(prise.dx, prise.dy);
   prise.loin = Math.max(prise.loin, dist);
-  if (!prise.a_parle && dist > 70) { prise.a_parle = true; parler(auHasard(PHRASES.etire)); }
+  if (!prise.a_parle && dist > 70) { prise.a_parle = true; parler(auHasard(modeActuel() === "repos" ? PHRASES.dortEtire : PHRASES.etire)); }
   if (dist > SEUIL_ARRACHE) arracher();
 }
 function finPrise(annule) {
@@ -815,12 +929,20 @@ function boucle(maintenant) {
   }
 
   // L'expression : plus on tire, plus la bouche s'ouvre (en douceur) — envoyée au dessin 3D
-  const cibleOuv = prise ? Math.min(1, Math.max(0, (Math.hypot(prise.dx, prise.dy) - 15) / 110)) : 0;
+  const dortMaintenant = modeActuel() === "repos";
+  sommeil += ((dortMaintenant ? 1 : 0) - sommeil) * (1 - Math.exp(-dt * 2));
+  // posture selon le mode : il flotte bas et lentement quand il dort, calmement en concentration
+  const posture = dortMaintenant ? [4, 24] : modeActuel() === "concentration" ? [7, 6] : [14, 0];
+  ampFlotte += (posture[0] - ampFlotte) * (1 - Math.exp(-dt * 1.5));
+  basFlotte += (posture[1] - basFlotte) * (1 - Math.exp(-dt * 1.5));
+  // endormi, il garde une petite bouche entrouverte
+  const cibleOuv = prise ? Math.min(1, Math.max(0, (Math.hypot(prise.dx, prise.dy) - 15) / 110)) : (dortMaintenant ? 0.3 : 0);
   ouverture += (cibleOuv - ouverture) * (1 - Math.exp(-dt * 7));
 
   if (gl) {
     calculerNormales();
     gl.uniform1f(uOuv, ouverture);
+    gl.uniform1f(uDort, sommeil);
     gl.bindBuffer(gl.ARRAY_BUFFER, bufPos); gl.bufferData(gl.ARRAY_BUFFER, pos, gl.DYNAMIC_DRAW);
     gl.bindBuffer(gl.ARRAY_BUFFER, bufNor); gl.bufferData(gl.ARRAY_BUFFER, nor, gl.DYNAMIC_DRAW);
     gl.uniform2f(uCentre, centre.x + DECALAGE.x, centre.y + DECALAGE.y);
@@ -837,6 +959,129 @@ function boucle(maintenant) {
 
   requestAnimationFrame(boucle);
 }
+
+/* =========================================================
+   9 ter. LES MODES : libre, repos, travail, concentration
+   ========================================================= */
+const NOMS_MODES = { libre: "libre", repos: "repos", travail: "travail", concentration: "concentration" };
+// "HH:MM" → minutes depuis minuit
+const enMinutes = t => { const [h, m] = String(t || "0:0").split(":").map(Number); return (h || 0) * 60 + (m || 0); };
+// Vrai si maintenant est entre debut et fin (gère les plages qui passent minuit, comme 23:00 → 07:00)
+function dansPlage(debut, fin, maintenant) {
+  const d = enMinutes(debut), f = enMinutes(fin);
+  return d <= f ? (maintenant >= d && maintenant < f) : (maintenant >= d || maintenant < f);
+}
+function modeHoraire() {
+  const n = new Date(), m = n.getHours() * 60 + n.getMinutes(), h = etat.horaires;
+  if (dansPlage(h.reposDebut, h.reposFin, m)) return "repos";
+  if (h.jours.includes(n.getDay()) && dansPlage(h.travailDebut, h.travailFin, m)) return "travail";
+  return "libre";
+}
+// Le mode en vigueur : une session en cours impose la concentration, sinon le choix manuel, sinon les horaires
+function modeActuel() {
+  if (etat.sessionEnCours) return "concentration";
+  return etat.modeChoisi === "auto" ? modeHoraire() : etat.modeChoisi;
+}
+
+// Quand le mode change, Puru le fait savoir (et rappelle les tâches en mode travail)
+let dernierMode = null, dernierRappel = 0;
+function suivreMode() {
+  const m = modeActuel();
+  $("nomMode").textContent = NOMS_MODES[m] + (etat.modeChoisi === "auto" && !etat.sessionEnCours ? " · auto" : "");
+  $("carteSession").classList.toggle("visible", m === "concentration");
+  if (m !== dernierMode) {
+    const avant = dernierMode;
+    dernierMode = m;
+    if (avant === null) { if (m === "repos") parler(auHasard(PHRASES.dort)); }   // au lancement : seulement s'il dort
+    else if (m === "repos") parler(auHasard(PHRASES.dort));
+    else if (avant === "repos") parler(auHasard(PHRASES.reveil));
+    else if (m === "travail") { parler(auHasard(PHRASES.travail)); dernierRappel = Date.now(); }
+    else if (m === "libre") parler(auHasard(PHRASES.libre));
+    else if (m === "concentration" && !etat.sessionEnCours) parler("Mode concentration. Quand tu es prêt, appuie sur Démarrer.");
+  }
+  // en mode travail, un petit rappel de tâche toutes les 30 minutes (si l'appli est ouverte)
+  const aFaire = etat.taches.filter(t => !t.fait);
+  if (m === "travail" && aFaire.length && Date.now() - dernierRappel > 30 * 60000 && !enAttente) {
+    dernierRappel = Date.now();
+    parler(`Petit rappel : « ${auHasard(aFaire).texte} » t'attend. On s'y met ?`);
+  }
+  majSession();
+}
+
+// --- Menu des modes ---
+function ouvrirModes() {
+  for (const b of document.querySelectorAll("#choixModes button")) b.setAttribute("aria-pressed", String(b.dataset.mode === etat.modeChoisi));
+  $("panneauModes").classList.add("ouvert");
+}
+function fermerModes() { $("panneauModes").classList.remove("ouvert"); $("btnMode").focus(); }
+$("btnMode").addEventListener("click", ouvrirModes);
+$("fermerModes").addEventListener("click", fermerModes);
+$("panneauModes").addEventListener("click", ev => { if (ev.target === $("panneauModes")) fermerModes(); });
+for (const b of document.querySelectorAll("#choixModes button")) b.addEventListener("click", () => {
+  etat.modeChoisi = b.dataset.mode;
+  if (etat.modeChoisi !== "concentration") etat.sessionEnCours = null;   // changer de mode arrête la session
+  sauver(); fermerModes(); suivreMode();
+});
+
+/* --- La session de concentration (minuteur) ---
+   Une session = des blocs de travail séparés par des pauses (pas de pause après le dernier bloc).
+   On ne garde que l'heure de départ : le minuteur continue même si on ferme l'appli. */
+let derniereEtape = null;
+function etapeSession() {
+  const s = etat.session, en = etat.sessionEnCours;
+  if (!en) return null;
+  const T = s.travail * 60000, P = s.pause * 60000;
+  let t = Date.now() - en.debut;
+  for (let c = 1; c <= s.cycles; c++) {
+    if (t < T) return { type: "travail", cycle: c, reste: T - t, moitie: t > T / 2 };
+    t -= T;
+    if (c === s.cycles) break;
+    if (t < P) return { type: "pause", cycle: c, reste: P - t };
+    t -= P;
+  }
+  return { type: "fin" };
+}
+const mmss = ms => { const sec = Math.ceil(ms / 1000); return String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0"); };
+function majSession() {
+  const s = etat.session, e = etapeSession();
+  if (!e) {
+    $("sessionTemps").textContent = mmss(s.travail * 60000);
+    $("sessionEtape").innerHTML = "";
+    const b = document.createElement("b"); b.textContent = "Prêt ?";
+    $("sessionEtape").append(b, `${s.cycles} × ${s.travail} min`);
+    $("sessionBouton").textContent = "Démarrer"; $("sessionBouton").classList.remove("arreter");
+    derniereEtape = null;
+    return;
+  }
+  if (e.type === "fin") {                                       // session terminée
+    etat.sessionEnCours = null;
+    if (etat.modeChoisi === "concentration") etat.modeChoisi = "auto";
+    sauver();
+    parler(`Session terminée ! ${s.cycles} cycle${s.cycles > 1 ? "s" : ""} bouclé${s.cycles > 1 ? "s" : ""}. Je suis fier de toi, même si j'ai perdu trois blops d'émotion.`);
+    suivreMode();
+    return;
+  }
+  $("sessionTemps").textContent = mmss(e.reste);
+  $("sessionEtape").innerHTML = "";
+  const b = document.createElement("b"); b.textContent = e.type === "travail" ? "Concentration" : "Pause";
+  $("sessionEtape").append(b, `Cycle ${e.cycle} / ${s.cycles}`);
+  $("sessionBouton").textContent = "Arrêter"; $("sessionBouton").classList.add("arreter");
+  // Encouragements de Puru à chaque étape (phrases écrites à l'avance : gratuites)
+  const cle = e.type + e.cycle + (e.moitie ? "m" : "");
+  if (cle !== derniereEtape) {
+    const premiere = derniereEtape === null;
+    derniereEtape = cle;
+    const obj = s.objectif ? ` Objectif : ${s.objectif}.` : "";
+    if (e.type === "travail" && e.moitie && !premiere) parler(auHasard(["Mi-parcours ! Tu gères.", "La moitié est faite, continue comme ça !", "Tu tiens bon, je suis impressionné (et un peu mou)."]));
+    else if (e.type === "travail" && !e.moitie) parler(e.cycle === 1 ? `C'est parti pour ${s.travail} minutes !${obj} Je flotte en silence.` : `Pause finie, on repart pour ${s.travail} minutes !${obj}`);
+    else if (e.type === "pause") parler(auHasard(["Pause ! Bois un verre d'eau, étire-toi… moi je m'étire déjà.", "Pause méritée. Respire, regarde au loin.", "Pause ! Lève-toi deux minutes, je garde ta place."]));
+  }
+}
+$("sessionBouton").addEventListener("click", () => {
+  if (etat.sessionEnCours) { etat.sessionEnCours = null; parler("Session arrêtée. On reprendra quand tu veux."); }
+  else etat.sessionEnCours = { debut: Date.now() };
+  sauver(); suivreMode();
+});
 
 /* =========================================================
    9 bis. LE PANNEAU DE RÉGLAGES
@@ -881,8 +1126,53 @@ function afficherConso() {
   $("consoMoyen").textContent = c.echanges ? `≈ ${n(c.neurones / c.echanges)} neurones` : "—";
 }
 
+// --- Tâches (dans le panneau) ---
+function afficherTaches() {
+  const ul = $("listeTaches");
+  ul.textContent = "";
+  if (!brouillon.taches.length) {
+    const vide = document.createElement("li"); vide.className = "souvenirsVide"; vide.textContent = "Aucune tâche pour l'instant.";
+    ul.appendChild(vide); return;
+  }
+  brouillon.taches.forEach((t, i) => {
+    const li = document.createElement("li"); if (t.fait) li.className = "fait";
+    const coche = document.createElement("button"); coche.type = "button"; coche.className = "cocher";
+    coche.textContent = t.fait ? "✓" : "○"; coche.setAttribute("aria-label", t.fait ? "Marquer comme à faire" : "Marquer comme faite");
+    coche.addEventListener("click", () => { t.fait = !t.fait; afficherTaches(); });
+    const span = document.createElement("span"); span.textContent = t.texte;
+    const suppr = document.createElement("button"); suppr.type = "button"; suppr.textContent = "×"; suppr.setAttribute("aria-label", "Supprimer la tâche");
+    suppr.addEventListener("click", () => { brouillon.taches.splice(i, 1); afficherTaches(); });
+    li.append(coche, span, suppr); ul.appendChild(li);
+  });
+}
+$("ajouterTache").addEventListener("click", () => {
+  const t = $("nouvelleTache").value.trim().slice(0, 200);
+  if (t) brouillon.taches.push({ texte: t, fait: false });
+  $("nouvelleTache").value = ""; afficherTaches();
+});
+$("nouvelleTache").addEventListener("keydown", ev => { if (ev.key === "Enter") { ev.preventDefault(); $("ajouterTache").click(); } });
+// --- Jours de travail ---
+const NOMS_JOURS = [["L", 1], ["M", 2], ["M", 3], ["J", 4], ["V", 5], ["S", 6], ["D", 0]];
+function afficherJours() {
+  const zone = $("joursTravail"); zone.textContent = "";
+  for (const [lettre, n] of NOMS_JOURS) {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = lettre;
+    b.setAttribute("aria-pressed", String(brouillon.jours.includes(n)));
+    b.addEventListener("click", () => {
+      brouillon.jours = brouillon.jours.includes(n) ? brouillon.jours.filter(j => j !== n) : brouillon.jours.concat(n);
+      afficherJours();
+    });
+    zone.appendChild(b);
+  }
+}
+
 function ouvrirReglages() {
-  brouillon = { souvenirs: etat.souvenirs.slice() };
+  brouillon = { souvenirs: etat.souvenirs.slice(), taches: etat.taches.map(t => ({ ...t })), jours: etat.horaires.jours.slice() };
+  $("reposDebut").value = etat.horaires.reposDebut; $("reposFin").value = etat.horaires.reposFin;
+  $("travailDebut").value = etat.horaires.travailDebut; $("travailFin").value = etat.horaires.travailFin;
+  $("sessTravail").value = etat.session.travail; $("sessPause").value = etat.session.pause; $("sessCycles").value = etat.session.cycles;
+  $("sessObjectif").value = etat.session.objectif;
+  afficherTaches(); afficherJours();
   $("champProfil").value = etat.profil;
   $("champPerso").value = etat.perso;
   $("nouveauSouvenir").value = "";
@@ -908,7 +1198,20 @@ $("enregistrerReglages").addEventListener("click", () => {
   etat.profil = $("champProfil").value.trim().slice(0, 1000);
   etat.perso = $("champPerso").value.trim().slice(0, 1000);
   etat.souvenirs = brouillon.souvenirs;
+  etat.taches = brouillon.taches;
+  const heure = (v, defaut) => /^\d{2}:\d{2}$/.test(v) ? v : defaut;
+  etat.horaires = {
+    reposDebut: heure($("reposDebut").value, etat.horaires.reposDebut), reposFin: heure($("reposFin").value, etat.horaires.reposFin),
+    travailDebut: heure($("travailDebut").value, etat.horaires.travailDebut), travailFin: heure($("travailFin").value, etat.horaires.travailFin),
+    jours: brouillon.jours
+  };
+  const entier = (v, min, max, defaut) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : defaut; };
+  etat.session = {
+    travail: entier($("sessTravail").value, 5, 120, 25), pause: entier($("sessPause").value, 1, 60, 5),
+    cycles: entier($("sessCycles").value, 1, 12, 4), objectif: $("sessObjectif").value.trim().slice(0, 200)
+  };
   sauver();
+  suivreMode();
   fermerReglages();
   parler("C'est noté ! Je garde tout ça bien au chaud dans ma gelée.");
 });
@@ -933,6 +1236,9 @@ $("discussion").addEventListener("submit", async ev => {
   // « Retiens que… » : on ajoute directement le souvenir, puis on laisse Puru réagir
   const retenir = texte.match(/^(?:retiens|souviens[- ]toi|n'oublie pas|rappelle[- ]toi)\s*(?:que|qu'|de|d')?\s*(.+)$/i);
   if (retenir) { ajouterSouvenir(etat.souvenirs, retenir[1]); sauver(); }
+  // « Ajoute à mes tâches : … » : on ajoute la tâche à la liste
+  const tache = texte.match(/^ajoute(?:r)?\s+(?:à ma liste|aux tâches|à mes tâches|une tâche|la tâche)\s*:?\s*(.+)$/i);
+  if (tache) { etat.taches.push({ texte: tache[1].trim().slice(0, 200), fait: false }); sauver(); }
   enAttente = true; $("envoyer").disabled = true;
   parler("…", true);                                           // il réfléchit
   try {
@@ -940,7 +1246,12 @@ $("discussion").addEventListener("submit", async ev => {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       // on envoie aussi son contexte permanent : qui tu es, ses ajouts de personnalité, ses souvenirs
-      body: JSON.stringify({ message: texte, historique, profil: etat.profil, perso: etat.perso, souvenirs: etat.souvenirs })
+      body: JSON.stringify({
+        message: texte, historique, profil: etat.profil, perso: etat.perso, souvenirs: etat.souvenirs,
+        mode: modeActuel(),                                      // le relais adapte son comportement au mode
+        taches: etat.taches.filter(t => !t.fait).map(t => t.texte).slice(0, 15),
+        objectif: etat.sessionEnCours ? etat.session.objectif : ""
+      })
     });
     const donnees = await r.json();
     if (!r.ok || !donnees.reponse) throw new Error(donnees.erreur || "pas de réponse");
@@ -965,7 +1276,7 @@ $("discussion").addEventListener("submit", async ev => {
    et, si elle est plus récente, il se recharge tout seul.
    → À chaque modification du fichier, il suffit de changer le numéro ci-dessous.
    ========================================================= */
-const VERSION = "14";
+const VERSION = "15";
 $("version").textContent = "version " + VERSION;
 function verifierMiseAJour() {
   fetch(location.pathname + "?verif=" + Date.now(), { cache: "no-store" })
@@ -983,11 +1294,15 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) veri
    12. DÉMARRAGE
    ========================================================= */
 afficher();
-parler(auHasard(PHRASES.seul));
+if (modeActuel() === "libre") parler(auHasard(PHRASES.seul));
 requestAnimationFrame(boucle);
 // De temps en temps, il parle tout seul
 // (sauf s'il vient de parler, ou s'il attend une réponse)
-setInterval(() => { if (!prise && !enAttente && Date.now() - derniereParole > 20000 && Math.random() < 0.5) parler(auHasard(PHRASES.seul)); }, 25000);
+setInterval(() => { if (!prise && !enAttente && modeActuel() === "libre" && Date.now() - derniereParole > 20000 && Math.random() < 0.5) parler(auHasard(PHRASES.seul)); }, 25000);
+// Le mode et le minuteur sont vérifiés chaque seconde
+suivreMode();
+setInterval(suivreMode, 1000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) suivreMode(); });
 }
 </script>
 </body>
