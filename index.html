@@ -43,7 +43,7 @@ h1{margin:0;font-size:32px;font-weight:600;line-height:1.05;letter-spacing:.5px}
 .scene.tient{cursor:grabbing}
 /* Le dessin 3D : une toile plus grande que la scène, pour qu'on puisse l'étirer loin sans qu'il soit coupé */
 #toile{position:absolute;left:-200px;top:-250px;width:680px;height:800px;pointer-events:none;
-  filter:drop-shadow(0 0 18px rgba(255,79,216,.35))}
+  filter:drop-shadow(0 0 14px rgba(255,79,216,.18))}
 /* Ombre lointaine au sol */
 .ombre{position:absolute;left:75px;bottom:4px;width:130px;height:18px;border-radius:50%;background:rgba(255,79,216,.22);filter:blur(8px);will-change:transform,opacity}
 .erreur{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--doux);font-size:15px}
@@ -299,9 +299,9 @@ if (!gl) {
       couleur = mix(couleur, couleur * 0.7, pow(face, 3.0) * 0.45);
       // lumière rose qui remonte par le dessous (effet translucide)
       couleur += vec3(0.55, 0.12, 0.5) * pow(max(-n.y, 0.0), 2.0) * 0.45;
-      // bord rose néon
-      float bord = pow(1.0 - face, 2.0);
-      couleur += vec3(1.0, 0.31, 0.85) * bord * 1.1;
+      // bord rose néon, discret : seulement tout au bord, et moins fort
+      float bord = pow(1.0 - face, 3.5);
+      couleur += vec3(1.0, 0.31, 0.85) * bord * 0.55;
       // reflets brillants de surface mouillée (un net, un plus large)
       vec3 h = normalize(lum + vue);
       float brille = pow(max(dot(n, h), 0.0), 45.0);
@@ -310,7 +310,7 @@ if (!gl) {
       // petit reflet secondaire en bas à droite, rose
       vec3 h2 = normalize(normalize(vec3(0.6, -0.5, 0.6)) + vue);
       couleur += vec3(1.0, 0.45, 0.9) * pow(max(dot(n, h2), 0.0), 60.0) * 0.6;
-      float alpha = 0.88 + bord * 0.12;
+      float alpha = 0.9 + bord * 0.1;
       gl_FragColor = vec4(couleur, alpha);
     }`;
   const compiler = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
@@ -433,6 +433,14 @@ $("scene").addEventListener("pointermove", ev => {
   if (dist > SEUIL_ARRACHE) arracher();
 });
 function lacher() { prise = null; $("scene").classList.remove("tient"); }
+// Sur iPhone, Safari peut décider qu'un geste est un défilement ou un appui long
+// et « annuler » le doigt : Puru se relâchait alors tout seul.
+// On bloque ces comportements du navigateur sur la scène pour garder le contrôle du doigt.
+const bloquer = ev => { if (ev.cancelable) ev.preventDefault(); };
+$("scene").addEventListener("touchstart", bloquer, { passive: false });
+$("scene").addEventListener("touchmove", bloquer, { passive: false });
+document.addEventListener("touchmove", ev => { if (prise) bloquer(ev); }, { passive: false });
+$("scene").addEventListener("contextmenu", bloquer);
 $("scene").addEventListener("pointerup", ev => {
   if (!prise || ev.pointerId !== prise.id) return;
   const appuiBref = prise.loin < 10 && performance.now() - prise.debut < 350, m = prise.m0;
@@ -524,7 +532,7 @@ function boucle(maintenant) {
    et, si elle est plus récente, il se recharge tout seul.
    → À chaque modification du fichier, il suffit de changer le numéro ci-dessous.
    ========================================================= */
-const VERSION = "8";
+const VERSION = "9";
 $("version").textContent = "version " + VERSION;
 function verifierMiseAJour() {
   fetch(location.pathname + "?verif=" + Date.now(), { cache: "no-store" })
