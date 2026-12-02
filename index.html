@@ -93,6 +93,11 @@ header{width:100%;max-width:420px}
 .souvenirsVide{font-size:14px;color:rgba(169,175,217,.6)}
 .ligneAjout{display:flex;gap:8px}
 .ligneAjout button{padding:0 14px;background:rgba(255,255,255,.1);color:var(--ink)}
+.conso{display:grid;gap:6px;font-size:15px}
+.conso .ligne{display:flex;justify-content:space-between;gap:10px}
+.conso .ligne b{font-weight:600;white-space:nowrap}
+.jauge{height:8px;border-radius:8px;background:rgba(255,255,255,.08);overflow:hidden}
+.jauge i{display:block;height:100%;width:0;border-radius:8px;background:linear-gradient(90deg,#4a58d8,var(--neon))}
 .actions{display:flex;gap:10px;margin-top:22px}
 .actions button{flex:1}
 .actions .principal{background:linear-gradient(135deg,#4a58d8,var(--neon));color:#fff}
@@ -159,6 +164,15 @@ header{width:100%;max-width:420px}
       <button id="ajouterSouvenir" type="button">Ajouter</button>
     </div>
 
+    <h3>Consommation</h3>
+    <p class="aide">Estimation à partir des chiffres renvoyés par Cloudflare. Le quota gratuit (10 000 neurones) se remet à zéro chaque nuit vers 1 h.</p>
+    <div class="conso">
+      <div class="ligne"><span>Aujourd'hui</span><b id="consoJour">—</b></div>
+      <div class="jauge" aria-hidden="true"><i id="consoJauge"></i></div>
+      <div class="ligne"><span>Dernier échange</span><b id="consoDernier">—</b></div>
+      <div class="ligne"><span>Coût moyen d'un échange</span><b id="consoMoyen">—</b></div>
+    </div>
+
     <div class="actions">
       <button class="secondaire" id="fermerReglages" type="button">Annuler</button>
       <button class="principal" id="enregistrerReglages" type="button">Enregistrer</button>
@@ -185,7 +199,7 @@ const auHasard = liste => liste[Math.floor(Math.random() * liste.length)];
    ========================================================= */
 const CLE = "puru-v0";
 // blops : morceaux perdus — profil : qui tu es — perso : ajouts à sa personnalité — souvenirs : ce qu'il retient
-let etat = { blops: 0, profil: "", perso: "", souvenirs: [] };
+let etat = { blops: 0, profil: "", perso: "", souvenirs: [], conso: { jour: "", echanges: 0, neurones: 0, dernier: null } };
 try {
   const lu = JSON.parse(localStorage.getItem(CLE));
   if (lu) {
@@ -193,6 +207,7 @@ try {
     etat.profil = typeof lu.profil === "string" ? lu.profil : "";
     etat.perso = typeof lu.perso === "string" ? lu.perso : "";
     etat.souvenirs = Array.isArray(lu.souvenirs) ? lu.souvenirs.filter(x => typeof x === "string") : [];
+    if (lu.conso && typeof lu.conso === "object") etat.conso = Object.assign(etat.conso, lu.conso);
   }
 } catch (e) {}
 const SOUVENIRS_MAX = 30;                                       // au-delà, les plus anciens sont oubliés
@@ -848,12 +863,30 @@ function majCompteurs() {
   $("compteProfil").textContent = $("champProfil").value.length + " / 1000";
   $("comptePerso").textContent = $("champPerso").value.length + " / 1000";
 }
+// Consommation : on remet le compteur du jour à zéro quand Cloudflare le fait (minuit UTC)
+const jourUTC = () => new Date().toISOString().slice(0, 10);
+function noterConso(cout) {
+  if (!cout || typeof cout.neurones !== "number") return;
+  if (etat.conso.jour !== jourUTC()) etat.conso = { jour: jourUTC(), echanges: 0, neurones: 0, dernier: null };
+  etat.conso.echanges += 1;
+  etat.conso.neurones += cout.neurones;
+  etat.conso.dernier = { entree: cout.entree, sortie: cout.sortie, neurones: cout.neurones };
+}
+function afficherConso() {
+  const c = etat.conso.jour === jourUTC() ? etat.conso : { echanges: 0, neurones: 0, dernier: etat.conso.dernier };
+  const n = v => v.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
+  $("consoJour").textContent = `${c.echanges} échange${c.echanges > 1 ? "s" : ""} · ${n(c.neurones)} / 10 000 neurones`;
+  $("consoJauge").style.width = Math.min(100, c.neurones / 100) + "%";
+  $("consoDernier").textContent = c.dernier ? `${c.dernier.entree} + ${c.dernier.sortie} tokens ≈ ${n(c.dernier.neurones)} neurones` : "—";
+  $("consoMoyen").textContent = c.echanges ? `≈ ${n(c.neurones / c.echanges)} neurones` : "—";
+}
+
 function ouvrirReglages() {
   brouillon = { souvenirs: etat.souvenirs.slice() };
   $("champProfil").value = etat.profil;
   $("champPerso").value = etat.perso;
   $("nouveauSouvenir").value = "";
-  afficherSouvenirs(); majCompteurs();
+  afficherSouvenirs(); majCompteurs(); afficherConso();
   $("panneau").classList.add("ouvert");
 }
 function fermerReglages() { $("panneau").classList.remove("ouvert"); $("btnReglages").focus(); }
@@ -913,6 +946,7 @@ $("discussion").addEventListener("submit", async ev => {
     if (!r.ok || !donnees.reponse) throw new Error(donnees.erreur || "pas de réponse");
     parler(donnees.reponse);
     bavarder();
+    noterConso(donnees.cout); sauver();                         // consommation (visible seulement dans les réglages)
     // Changement de forme : celle proposée par l'IA, sinon un mot-clé dans ton message ou dans sa réponse
     const forme = FORMES_3D[donnees.forme] ? donnees.forme : (detecterForme(texte) || detecterForme(donnees.reponse));
     if (forme) prendreForme(forme);
@@ -931,7 +965,7 @@ $("discussion").addEventListener("submit", async ev => {
    et, si elle est plus récente, il se recharge tout seul.
    → À chaque modification du fichier, il suffit de changer le numéro ci-dessous.
    ========================================================= */
-const VERSION = "13";
+const VERSION = "14";
 $("version").textContent = "version " + VERSION;
 function verifierMiseAJour() {
   fetch(location.pathname + "?verif=" + Date.now(), { cache: "no-store" })
