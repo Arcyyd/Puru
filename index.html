@@ -14,7 +14,7 @@
 <style>
 /* VOICE : tendre et un peu drôle, une petite créature qui vit dans ton téléphone
    IDEA : un aquarium de nuit où flotte Puru
-   PICTURE : Puru lui-même, une vraie gelée molle, au centre de l'écran
+   PICTURE : Puru en 3D, une vraie gelée molle éclairée, au centre de l'écran
    COLOUR and TYPE : bleu nuit + rose néon (le design de Thomas), police Fredoka
    LAYOUT : titre en haut, bulle, Puru au centre, compteur de blops en bas */
 
@@ -28,47 +28,46 @@ body{margin:0;background:radial-gradient(120% 80% at 50% 40%,var(--bg2),var(--bg
 /* ---- Mise en page : une colonne qui remplit l'écran, en respectant l'encoche de l'iPhone ---- */
 .app{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:space-between;
   padding:calc(env(safe-area-inset-top) + 18px) 20px calc(env(safe-area-inset-bottom) + 18px)}
-header{text-align:center}
+header{text-align:center;position:relative;z-index:2}
 h1{margin:0;font-size:32px;font-weight:600;line-height:1.05;letter-spacing:.5px}
 
 /* ---- Bulle de dialogue ---- */
-.bulle{max-width:300px;min-height:64px;padding:12px 16px;border-radius:20px;background:rgba(255,255,255,.08);
+.bulle{position:relative;z-index:2;max-width:300px;min-height:64px;padding:12px 16px;border-radius:20px;background:rgba(255,255,255,.08);
   border:1px solid rgba(255,79,216,.35);text-align:center;font-size:17px;opacity:0;transform:translateY(6px);
   transition:opacity .3s,transform .3s}
 .bulle.on{opacity:1;transform:none}
 
 /* ---- La scène où vit Puru (280 × 300 px)
    touch-action:none = le doigt sert à attraper Puru, pas à faire défiler la page ---- */
-.scene{position:relative;width:280px;height:300px;touch-action:none;cursor:grab}
+.scene{position:relative;width:280px;height:300px;touch-action:none;cursor:grab;z-index:1}
 .scene.tient{cursor:grabbing}
-/* Le dessin de la gelée : un SVG redessiné à chaque image par le script */
-.scene > svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;
-  filter:drop-shadow(0 0 16px rgba(255,79,216,.45)) drop-shadow(0 0 40px rgba(80,100,255,.25))}
+/* Le dessin 3D : une toile plus grande que la scène, pour qu'on puisse l'étirer loin sans qu'il soit coupé */
+#toile{position:absolute;left:-200px;top:-250px;width:680px;height:800px;pointer-events:none;
+  filter:drop-shadow(0 0 18px rgba(255,79,216,.35))}
 /* Ombre lointaine au sol */
 .ombre{position:absolute;left:75px;bottom:4px;width:130px;height:18px;border-radius:50%;background:rgba(255,79,216,.22);filter:blur(8px);will-change:transform,opacity}
+.erreur{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--doux);font-size:15px}
 
-/* ---- Le visage, posé par-dessus la gelée et déplacé par le script ---- */
-.visage{position:absolute;left:0;top:0;width:100px;height:60px;margin:-30px 0 0 -50px;pointer-events:none;will-change:transform}
+/* ---- Le visage, posé sur l'avant de la gelée et déplacé par le script ----
+   L'ouverture (--o, de 0 à 1) est calculée en continu : plus on tire Puru,
+   plus ses yeux s'écarquillent et sa bouche s'arrondit, sans à-coup */
+.visage{--o:0;position:absolute;left:0;top:0;width:100px;height:60px;margin:-30px 0 0 -50px;pointer-events:none;will-change:transform}
 .yeux{position:absolute;top:0;left:0;right:0;display:flex;justify-content:center;gap:38px}
-/* L'ouverture du visage (--o, de 0 à 1) est calculée en continu par le script :
-   plus on tire Puru, plus ses yeux s'écarquillent et sa bouche s'arrondit, sans à-coup */
-.visage{--o:0}
-.oeil{width:24px;height:calc(30px + 5px * var(--o));border-radius:50%;background:#f6f4ff;position:relative}
+.oeil{width:24px;height:calc(30px + 5px * var(--o));border-radius:50%;background:#f6f4ff;position:relative;box-shadow:0 2px 6px rgba(10,10,40,.35)}
 .oeil::after{content:"";position:absolute;border-radius:50%;background:#160c30;
   width:calc(11px - 3px * var(--o));height:calc(13px - 5px * var(--o));left:calc(7px + 1.5px * var(--o));top:calc(9px + 4px * var(--o))}
-/* La bouche est un petit dessin SVG dont la forme est recalculée à chaque image */
 .bouche{position:absolute;top:34px;left:50%;width:40px;height:28px;margin-left:-20px;overflow:visible}
 
 /* ---- Les « blops » : petits morceaux qui se détachent ---- */
 .blop{position:absolute;width:var(--t);height:var(--t);border-radius:50%;pointer-events:none;
-  background:radial-gradient(circle at 35% 30%,rgba(110,125,240,.9),rgba(26,36,112,.85));box-shadow:0 0 10px rgba(255,79,216,.6);
+  background:radial-gradient(circle at 35% 30%,rgba(170,185,255,.95),rgba(60,75,190,.9) 45%,rgba(20,26,90,.9));box-shadow:0 0 10px rgba(255,79,216,.6);
   animation:envol var(--duree,1.1s) ease-out forwards}
 @keyframes envol{0%{transform:translate(-50%,-50%) scale(.4);opacity:1}
   60%{transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(1);opacity:1}
   100%{transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy) + 80px)) scale(.6);opacity:0}}
 
 /* ---- Compteur de blops perdus ---- */
-.pied{text-align:center}
+.pied{text-align:center;position:relative;z-index:2}
 .compteur{margin:0;font-size:15px;color:var(--doux)}
 .compteur b{font-size:22px;font-weight:600;color:var(--ink);margin-left:4px}
 .astuce{margin:2px 0 0;font-size:13px;color:var(--doux)}
@@ -84,33 +83,7 @@ h1{margin:0;font-size:32px;font-weight:600;line-height:1.05;letter-spacing:.5px}
   <!-- Puru : on le tapote, ou on le tient et on l'étire -->
   <div class="scene" id="scene" role="button" aria-label="Tapoter ou étirer Puru">
     <div class="ombre" id="ombre"></div>
-    <svg viewBox="0 0 280 300" aria-hidden="true">
-      <defs>
-        <!-- Couleur de la gelée : bleu translucide au centre, bord rose néon -->
-        <radialGradient id="gGelee" cx="38%" cy="32%" r="75%">
-          <stop offset="0"    stop-color="rgb(130,150,255)" stop-opacity=".8"/>
-          <stop offset=".35"  stop-color="rgb(52,68,170)"   stop-opacity=".66"/>
-          <stop offset=".68"  stop-color="rgb(22,30,96)"    stop-opacity=".62"/>
-          <stop offset=".88"  stop-color="rgb(110,40,150)"  stop-opacity=".72"/>
-          <stop offset="1"    stop-color="rgb(255,79,216)"  stop-opacity=".75"/>
-        </radialGradient>
-        <!-- Reflet rose sur le dessus -->
-        <radialGradient id="gReflet"><stop offset="0" stop-color="rgb(255,170,240)" stop-opacity=".9"/><stop offset="1" stop-color="rgb(255,170,240)" stop-opacity="0"/></radialGradient>
-        <!-- Cœur plus sombre, vu par transparence -->
-        <radialGradient id="gCoeur"><stop offset="0" stop-color="rgb(8,12,45)" stop-opacity=".5"/><stop offset="1" stop-color="rgb(8,12,45)" stop-opacity="0"/></radialGradient>
-        <!-- Tout ce qui est « dans » la gelée est découpé selon sa forme -->
-        <clipPath id="decoupe"><path id="formeClip"/></clipPath>
-      </defs>
-      <path id="gelee" fill="url(#gGelee)" stroke="rgba(255,120,230,.55)" stroke-width="2.5"/>
-      <g clip-path="url(#decoupe)">
-        <ellipse id="coeur" rx="48" ry="40" fill="url(#gCoeur)"/>
-        <circle class="bulleIn" r="3"   fill="rgba(255,200,245,.7)"/>
-        <circle class="bulleIn" r="2.2" fill="rgba(200,210,255,.6)"/>
-        <circle class="bulleIn" r="2"   fill="rgba(255,180,240,.55)"/>
-        <circle class="bulleIn" r="1.6" fill="rgba(220,225,255,.5)"/>
-        <ellipse id="reflet" rx="30" ry="13" fill="url(#gReflet)"/>
-      </g>
-    </svg>
+    <canvas id="toile"></canvas>
     <div class="visage" id="visage">
       <div class="yeux"><span class="oeil"></span><span class="oeil"></span></div>
       <svg class="bouche" viewBox="-20 -14 40 28" aria-hidden="true"><path id="bouche" fill="none" stroke="#f6f4ff" stroke-width="4" stroke-linecap="round"/></svg>
@@ -130,7 +103,7 @@ h1{margin:0;font-size:32px;font-weight:600;line-height:1.05;letter-spacing:.5px}
    1. LES PHRASES DE PURU (un peu maladroit, plein d'autodérision)
    ========================================================= */
 const PHRASES = {
-  seul:    ["Je flotte ! …enfin, j'essaie.", "Regarde, je suis presque rond aujourd'hui.", "Je suis légèrement collant. C'est normal.", "J'ai compté mes blops pour passer le temps. J'ai perdu le compte."],
+  seul:    ["Je flotte ! …enfin, j'essaie.", "Regarde, je suis presque rond aujourd'hui.", "Je suis légèrement collant. C'est normal.", "J'ai compté mes blops pour passer le temps. J'ai perdu le compte.", "Je suis en 3D maintenant. J'ai pris du volume."],
   tapote:  ["Hihi, ça chatouille !", "Encore !", "Oh ! J'ai tremblé sans rien perdre. Record.", "Bloup ! Ça, c'était élégant."],
   rate:    ["Oups… j'ai encore perdu un morceau de moi.", "Je voulais faire un saut. J'ai juste dégouliné.", "Ne regarde pas, je me recolle."],
   etire:   ["Hé ! Doucement !", "Je suis élastique, pas infini !", "Ouuuh, je m'allonge…"],
@@ -162,37 +135,227 @@ function parler(texte) {
 }
 
 /* =========================================================
-   4. LE CORPS EN GELÉE (une « simulation de corps mou »)
-   Le contour de Puru est fait de 28 points reliés entre eux.
-   Chaque point :
-   - est tiré par un ressort vers sa place normale (il revient toujours)
-   - est tiré par ses deux voisins (une déformation se propage comme une vague)
-   - garde un peu d'élan (il dépasse, revient, re-dépasse… = effet gelée)
-   On redessine ensuite une courbe bien lisse qui passe par tous les points.
+   4. LA FORME 3D DE PURU : une sphère faite de 642 points
+   On part d'un icosaèdre (20 triangles) qu'on découpe 3 fois :
+   chaque triangle devient 4 triangles, et on pousse les nouveaux
+   points sur la sphère. Résultat : une boule bien ronde.
    ========================================================= */
-const N = 28;                    // nombre de points du contour
-const RX = 86, RY = 76;          // demi-largeur et demi-hauteur au repos (px)
+function creerSphere(niveaux) {
+  const t = (1 + Math.sqrt(5)) / 2;
+  let sommets = [[-1,t,0],[1,t,0],[-1,-t,0],[1,-t,0],[0,-1,t],[0,1,t],[0,-1,-t],[0,1,-t],[t,0,-1],[t,0,1],[-t,0,-1],[-t,0,1]]
+    .map(v => { const l = Math.hypot(...v); return v.map(c => c / l); });
+  let faces = [[0,11,5],[0,5,1],[0,1,7],[0,7,10],[0,10,11],[1,5,9],[5,11,4],[11,10,2],[10,7,6],[7,1,8],
+               [3,9,4],[3,4,2],[3,2,6],[3,6,8],[3,8,9],[4,9,5],[2,4,11],[6,2,10],[8,6,7],[9,8,1]];
+  for (let n = 0; n < niveaux; n++) {
+    const milieux = new Map(), nouvelles = [];
+    const milieu = (a, b) => {                                  // point au milieu d'une arête, poussé sur la sphère
+      const cle = a < b ? a + "_" + b : b + "_" + a;
+      if (milieux.has(cle)) return milieux.get(cle);
+      const m = sommets[a].map((c, i) => (c + sommets[b][i]) / 2), l = Math.hypot(...m);
+      sommets.push(m.map(c => c / l));
+      milieux.set(cle, sommets.length - 1);
+      return sommets.length - 1;
+    };
+    for (const [a, b, c] of faces) {
+      const ab = milieu(a, b), bc = milieu(b, c), ca = milieu(c, a);
+      nouvelles.push([a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]);
+    }
+    faces = nouvelles;
+  }
+  return { sommets, faces };
+}
+const sphere = creerSphere(3);
+const N = sphere.sommets.length;                                // 642 points
+const F = sphere.faces.length;                                  // 1280 triangles
+
+// Pour chaque point : sa direction (sur la sphère), son décalage et sa vitesse (en 3D)
+const dir = new Float32Array(N * 3), dec = new Float32Array(N * 3), vit = new Float32Array(N * 3);
+sphere.sommets.forEach((v, i) => { dir[i*3] = v[0]; dir[i*3+1] = v[1]; dir[i*3+2] = v[2]; });
+// Les voisins de chaque point (reliés par un côté de triangle) : c'est par eux que les vagues se propagent
+const voisins = Array.from({ length: N }, () => new Set());
+for (const [a, b, c] of sphere.faces) { voisins[a].add(b).add(c); voisins[b].add(a).add(c); voisins[c].add(a).add(b); }
+const listeVoisins = voisins.map(s => [...s]);
+
+/* =========================================================
+   5. LA PHYSIQUE DE LA GELÉE (mêmes principes qu'avant, mais en 3D)
+   Chaque point est tiré vers sa place par un ressort, tiré par ses voisins
+   (les déformations se propagent en vagues) et garde de l'élan.
+   Unités : 1 = le rayon de Puru (≈ 86 px à l'écran)
+   ========================================================= */
+const ECHELLE = 86;              // taille de Puru à l'écran : pixels pour 1 unité
 const RAIDEUR = 55;              // force qui ramène chaque point à sa place (plus bas = plus mou)
 const VOISINS = 260;             // force qui relie un point à ses voisins (propagation des vagues)
 const FROTTEMENT = 3.2;          // amortissement (plus bas = tremble plus longtemps)
-const VITESSE_MAX = 700;         // vitesse maximale d'un point (px/s) : empêche la gelée de s'emballer
-const DEFORME_MAX = 45;          // déformation maximale d'un point au repos (px)
-const DEFORME_MAX_TIRE = 300;    // déformation maximale quand on le tire (il faut pouvoir l'étirer loin)
+const VITESSE_MAX = 8;           // vitesse maximale d'un point : empêche la gelée de s'emballer
+const DEFORME_MAX = 0.5;         // déformation maximale au repos
+const DEFORME_MAX_TIRE = 3.5;    // déformation maximale quand on le tire
+const SEUIL_ARRACHE = 260;       // distance de tirage (px) au-delà de laquelle un morceau s'arrache
+const FORME = [1, 0.9, 0.95];    // Puru est une boule un peu aplatie (largeur, hauteur, profondeur)
 const doux = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0.4 : 1; // « Réduire les animations »
 
-// Pour chaque point : son angle sur le contour, son décalage (ox, oy) par rapport à sa place, sa vitesse
-const pts = [];
-for (let i = 0; i < N; i++) pts.push({ a: 2 * Math.PI * i / N, ox: 0, oy: 0, vx: 0, vy: 0, px: 0, py: 0 });
+// Le centre de Puru, en pixels dans la scène : il flotte, et suit un peu le doigt
+const repos = { x: 140, y: 140 }, centre = { x: 140, y: 140 };
+const tirCentre = { x: 0, y: 0, vx: 0, vy: 0 };
+let phase = 0, temps = 0, dernier = performance.now(), ouverture = 0;
+let prise = null;                // infos sur le doigt pendant qu'on le tient (null = personne ne le tient)
 
-// Le centre de Puru : il flotte, et suit un peu le doigt quand on le tire
-const centre = { x: 140, y: 140 };
-const repos = { x: 140, y: 140 };                     // position de base dans la scène
-const tirCentre = { x: 0, y: 0, vx: 0, vy: 0 };       // décalage du centre (ressort)
-let phase = 0, temps = 0, dernier = performance.now();
-let ouverture = 0;                                    // 0 = sourire, 1 = bouche en « o » (glisse en douceur)
+function pas(dt) {
+  // a) Le flottement : le centre monte et descend doucement
+  phase += dt * 2 * Math.PI / 3.6;
+  const flotte = -14 * doux * Math.sin(phase) * (prise ? 0.3 : 1);
+  // b) Le centre suit un peu le doigt (ressort mou)
+  const cx = prise ? prise.dx * 0.25 : 0, cy = prise ? prise.dy * 0.25 : 0;
+  tirCentre.vx += ((cx - tirCentre.x) * 90 - tirCentre.vx * 9) * dt;
+  tirCentre.vy += ((cy - tirCentre.y) * 90 - tirCentre.vy * 9) * dt;
+  tirCentre.x += tirCentre.vx * dt; tirCentre.y += tirCentre.vy * dt;
+  const ax = centre.x, ay = centre.y;
+  centre.x = repos.x + tirCentre.x;
+  centre.y = repos.y + flotte + tirCentre.y;
+  // c) Inertie : quand le centre bouge, la gelée « traîne » derrière (écran : y vers le bas, 3D : y vers le haut)
+  const ix = -(centre.x - ax) / ECHELLE * 0.7, iy = (centre.y - ay) / ECHELLE * 0.7;
+  for (let i = 0; i < N; i++) { dec[i*3] += ix; dec[i*3+1] += iy; }
+
+  // d) Les forces sur chaque point
+  const gx = prise ? prise.gx : 0, gy = prise ? prise.gy : 0, gz = prise ? prise.gz : 0;
+  const tx = prise ? prise.dx / ECHELLE * 0.9 : 0, ty = prise ? -prise.dy / ECHELLE * 0.9 : 0;
+  for (let i = 0; i < N; i++) {
+    const k = i * 3, vs = listeVoisins[i];
+    let mx = 0, my = 0, mz = 0;
+    for (const j of vs) { mx += dec[j*3]; my += dec[j*3+1]; mz += dec[j*3+2]; }
+    mx /= vs.length; my /= vs.length; mz /= vs.length;
+    let fx = -RAIDEUR * dec[k]   - FROTTEMENT * vit[k]   + VOISINS * (mx - dec[k]);
+    let fy = -RAIDEUR * dec[k+1] - FROTTEMENT * vit[k+1] + VOISINS * (my - dec[k+1]);
+    let fz = -RAIDEUR * dec[k+2] - FROTTEMENT * vit[k+2] + VOISINS * (mz - dec[k+2]);
+    if (prise) {
+      // les points proches de l'endroit attrapé sont tirés vers le doigt, les autres presque pas
+      const s = Math.max(0, dir[k] * gx + dir[k+1] * gy + dir[k+2] * gz), poids = s * s * s * s;
+      fx += 500 * (tx * poids - dec[k]) * poids;
+      fy += 500 * (ty * poids - dec[k+1]) * poids;
+    }
+    vit[k] += fx * dt; vit[k+1] += fy * dt; vit[k+2] += fz * dt;
+  }
+  // e) On fait avancer les points, avec des garde-fous pour qu'il ne s'emporte jamais
+  const max = prise ? DEFORME_MAX_TIRE : DEFORME_MAX;
+  for (let i = 0; i < N; i++) {
+    const k = i * 3;
+    const v = Math.hypot(vit[k], vit[k+1], vit[k+2]);
+    if (v > VITESSE_MAX) { const r = VITESSE_MAX / v; vit[k] *= r; vit[k+1] *= r; vit[k+2] *= r; }
+    dec[k] += vit[k] * dt; dec[k+1] += vit[k+1] * dt; dec[k+2] += vit[k+2] * dt;
+    const o = Math.hypot(dec[k], dec[k+1], dec[k+2]);
+    // au-delà de la limite, on ramène le point en douceur (pas d'un coup, sinon ça « saute » quand on lâche)
+    if (o > max) { const r = prise ? max / o : Math.max(max / o, 0.97); dec[k] *= r; dec[k+1] *= r; dec[k+2] *= r; }
+  }
+}
 
 /* =========================================================
-   5. LES BLOPS : des morceaux qui s'envolent puis retombent
+   6. LE DESSIN 3D (WebGL)
+   Pour chaque image : on calcule la position finale de chaque point,
+   l'orientation de la surface (les « normales », pour la lumière),
+   puis la carte graphique dessine les 1280 triangles avec un éclairage de gelée :
+   - corps bleu nuit translucide, plus clair du côté de la lumière
+   - bord rose néon (plus la surface est de profil, plus elle brille en rose)
+   - reflets brillants comme sur une surface mouillée
+   ========================================================= */
+const toile = $("toile");
+const DPR = Math.min(2, window.devicePixelRatio || 1);
+toile.width = 680 * DPR; toile.height = 800 * DPR;
+const DECALAGE = { x: 200, y: 250 };                            // position de la scène dans la toile
+const gl = toile.getContext("webgl", { alpha: true, antialias: true, premultipliedAlpha: false });
+
+const pos = new Float32Array(N * 3), nor = new Float32Array(N * 3);
+const indices = new Uint16Array(F * 3);
+sphere.faces.forEach((f, i) => indices.set(f, i * 3));
+
+let bufPos, bufNor, uCentre, uEchelle, uTaille, nbIndices = F * 3;
+if (!gl) {
+  const m = document.createElement("div"); m.className = "erreur";
+  m.textContent = "Ton téléphone n'arrive pas à afficher Puru en 3D.";
+  $("scene").appendChild(m);
+} else {
+  // Programme du « sommet » : place chaque point à l'écran, avec une légère perspective
+  const vs = `
+    attribute vec3 aPos; attribute vec3 aNor;
+    uniform vec2 uCentre; uniform float uEchelle; uniform vec2 uTaille;
+    varying vec3 vNor; varying vec3 vPos;
+    void main() {
+      float persp = 6.0 / (6.0 - aPos.z);                        // ce qui est devant paraît un peu plus gros
+      vec2 px = uCentre + vec2(aPos.x, -aPos.y) * uEchelle * persp;
+      gl_Position = vec4(px.x / uTaille.x * 2.0 - 1.0, 1.0 - px.y / uTaille.y * 2.0, -aPos.z * 0.2, 1.0);
+      vNor = aNor; vPos = aPos;
+    }`;
+  // Programme du « pixel » : la couleur de la gelée selon la lumière
+  const fs = `
+    precision mediump float;
+    varying vec3 vNor; varying vec3 vPos;
+    void main() {
+      vec3 n = normalize(vNor);
+      vec3 vue = vec3(0.0, 0.0, 1.0);
+      vec3 lum = normalize(vec3(-0.5, 0.7, 0.55));             // la lumière vient d'en haut à gauche
+      float diffus = max(dot(n, lum), 0.0);
+      float face = max(n.z, 0.0);
+      // corps : bleu nuit profond dans l'ombre, bleu vif du côté éclairé
+      vec3 couleur = mix(vec3(0.03, 0.04, 0.17), vec3(0.36, 0.42, 0.98), pow(diffus, 1.3));
+      // cœur un peu plus sombre (on « voit » l'épaisseur de la gelée par transparence)
+      couleur = mix(couleur, couleur * 0.7, pow(face, 3.0) * 0.45);
+      // lumière rose qui remonte par le dessous (effet translucide)
+      couleur += vec3(0.55, 0.12, 0.5) * pow(max(-n.y, 0.0), 2.0) * 0.45;
+      // bord rose néon
+      float bord = pow(1.0 - face, 2.0);
+      couleur += vec3(1.0, 0.31, 0.85) * bord * 1.1;
+      // reflets brillants de surface mouillée (un net, un plus large)
+      vec3 h = normalize(lum + vue);
+      float brille = pow(max(dot(n, h), 0.0), 45.0);
+      float brilleDoux = pow(max(dot(n, h), 0.0), 8.0);
+      couleur += vec3(1.0, 0.9, 1.0) * brille * 1.3 + vec3(0.55, 0.5, 1.0) * brilleDoux * 0.15;
+      // petit reflet secondaire en bas à droite, rose
+      vec3 h2 = normalize(normalize(vec3(0.6, -0.5, 0.6)) + vue);
+      couleur += vec3(1.0, 0.45, 0.9) * pow(max(dot(n, h2), 0.0), 60.0) * 0.6;
+      float alpha = 0.88 + bord * 0.12;
+      gl_FragColor = vec4(couleur, alpha);
+    }`;
+  const compiler = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.log(gl.getShaderInfoLog(s)); return s; };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compiler(gl.VERTEX_SHADER, vs));
+  gl.attachShader(prog, compiler(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(prog); gl.useProgram(prog);
+
+  bufPos = gl.createBuffer(); bufNor = gl.createBuffer();
+  const aPos = gl.getAttribLocation(prog, "aPos"), aNor = gl.getAttribLocation(prog, "aNor");
+  gl.bindBuffer(gl.ARRAY_BUFFER, bufPos); gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, bufNor); gl.enableVertexAttribArray(aNor); gl.vertexAttribPointer(aNor, 3, gl.FLOAT, false, 0, 0);
+  const bufIdx = gl.createBuffer();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bufIdx); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+  uCentre = gl.getUniformLocation(prog, "uCentre");
+  uEchelle = gl.getUniformLocation(prog, "uEchelle");
+  uTaille = gl.getUniformLocation(prog, "uTaille");
+  gl.uniform2f(uTaille, 680, 800);
+  gl.viewport(0, 0, toile.width, toile.height);
+  gl.enable(gl.DEPTH_TEST);
+  gl.enable(gl.CULL_FACE);                                      // on ne dessine que les faces tournées vers nous
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+}
+
+// Recalcule l'orientation de la surface (normales) à partir des triangles
+function calculerNormales() {
+  nor.fill(0);
+  for (let f = 0; f < F; f++) {
+    const a = indices[f*3] * 3, b = indices[f*3+1] * 3, c = indices[f*3+2] * 3;
+    const ux = pos[b] - pos[a], uy = pos[b+1] - pos[a+1], uz = pos[b+2] - pos[a+2];
+    const vx = pos[c] - pos[a], vy = pos[c+1] - pos[a+1], vz = pos[c+2] - pos[a+2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    for (const k of [a, b, c]) { nor[k] += nx; nor[k+1] += ny; nor[k+2] += nz; }
+  }
+}
+
+// Position à l'écran (pixels dans la scène) d'un point 3D
+function aLEcran(x, y, z) {
+  const persp = 6 / (6 - z);
+  return { x: centre.x + x * ECHELLE * persp, y: centre.y - y * ECHELLE * persp };
+}
+
+/* =========================================================
+   7. LES BLOPS : des morceaux qui s'envolent puis retombent
    ========================================================= */
 function lancerBlop(x, y, taille, dx, dy, duree) {
   const blop = document.createElement("span");
@@ -207,29 +370,42 @@ function lancerBlop(x, y, taille, dx, dy, duree) {
 }
 
 /* =========================================================
-   6. TAPOTER : une onde part de l'endroit touché et traverse la gelée
+   8. TOUCHER PURU
+   On cherche le point de la boule qui est sous le doigt (sa direction en 3D)
    ========================================================= */
-function tapoter(x, y) {
-  const angleTouche = Math.atan2(y - centre.y, x - centre.x);
+function versScene(ev) {
+  const r = $("scene").getBoundingClientRect();
+  return { x: (ev.clientX - r.left) * 280 / r.width, y: (ev.clientY - r.top) * 300 / r.height };
+}
+function directionTouchee(m) {
+  let x = (m.x - centre.x) / ECHELLE / FORME[0], y = -(m.y - centre.y) / ECHELLE / FORME[1];
+  const d2 = x * x + y * y;
+  if (d2 > 1) { const l = Math.sqrt(d2); x /= l; y /= l; }
+  const z = Math.sqrt(Math.max(0, 1 - x * x - y * y));
+  return { x, y, z };
+}
+
+// TAPOTER : une onde part de l'endroit touché et traverse la gelée
+function tapoter(m) {
+  const g = directionTouchee(m);
   const rate = Math.random() < 0.2;                            // 1 fois sur 5, il rate son coup
   // Plus il tremble déjà, moins un nouveau tapotement a d'effet
-  // (sinon les tapotements rapides s'additionnent et la gelée s'emballe)
   let agitation = 0;
-  for (const p of pts) agitation += Math.hypot(p.vx, p.vy);
+  for (let i = 0; i < N * 3; i += 3) agitation += Math.hypot(vit[i], vit[i+1], vit[i+2]);
   agitation /= N;
-  const force = (rate ? 420 : 240) / (1 + agitation / 120);
-  for (const p of pts) {
-    const proche = Math.max(0, Math.cos(p.a - angleTouche));    // 1 là où on a touché, 0 de l'autre côté
-    // le côté touché s'enfonce, l'autre côté gonfle un peu
-    const pousse = (proche * proche * -1 + 0.35) * force;
-    p.vx += Math.cos(p.a) * pousse;
-    p.vy += Math.sin(p.a) * pousse;
+  const force = (rate ? 4.9 : 2.8) / (1 + agitation / 1.4);
+  for (let i = 0; i < N; i++) {
+    const k = i * 3;
+    const proche = Math.max(0, dir[k] * g.x + dir[k+1] * g.y + dir[k+2] * g.z);
+    const pousse = (-proche * proche + 0.3) * force;           // le côté touché s'enfonce, le reste gonfle un peu
+    vit[k] += dir[k] * pousse; vit[k+1] += dir[k+1] * pousse; vit[k+2] += dir[k+2] * pousse;
   }
   // des blops jaillissent du côté opposé
   const nb = rate ? 6 : 2;
+  const aOppose = Math.atan2(-(m.y - centre.y), -(m.x - centre.x));
   for (let i = 0; i < nb; i++) {
-    const a = angleTouche + Math.PI + (Math.random() - 0.5) * 1.6;
-    lancerBlop(centre.x + Math.cos(a) * RX * 0.9, centre.y + Math.sin(a) * RY * 0.9,
+    const a = aOppose + (Math.random() - 0.5) * 1.6;
+    lancerBlop(centre.x + Math.cos(a) * ECHELLE * 0.9, centre.y + Math.sin(a) * ECHELLE * 0.8,
                8 + Math.random() * 10, Math.cos(a) * (40 + Math.random() * 40), Math.sin(a) * 40 - 30);
   }
   etat.blops += nb;
@@ -237,63 +413,49 @@ function tapoter(x, y) {
   sauver(); afficher();
 }
 
-/* =========================================================
-   7. ATTRAPER ET ÉTIRER : seule la partie attrapée suit le doigt,
-   le reste de la gelée suit avec du retard
-   ========================================================= */
-const SEUIL_ARRACHE = 260;   // distance (px) au-delà de laquelle un morceau s'arrache
-let prise = null;            // infos sur le doigt pendant qu'on le tient (null = personne ne le tient)
-
-// Convertit la position du doigt en coordonnées de la scène
-function versScene(ev) {
-  const r = $("scene").getBoundingClientRect();
-  return { x: (ev.clientX - r.left) * 280 / r.width, y: (ev.clientY - r.top) * 300 / r.height };
-}
-
+// ATTRAPER ET ÉTIRER
 $("scene").addEventListener("pointerdown", ev => {
   const m = versScene(ev);
-  const dx = m.x - centre.x, dy = m.y - centre.y;
-  if (Math.hypot(dx / RX, dy / RY) > 1.35) return;            // on a touché à côté de Puru
+  if (Math.hypot((m.x - centre.x) / ECHELLE, (m.y - centre.y) / ECHELLE) > 1.35) return;   // à côté de Puru
   $("scene").setPointerCapture(ev.pointerId);
-  prise = { id: ev.pointerId, x0: m.x, y0: m.y, dx: 0, dy: 0, angle: Math.atan2(dy, dx),
+  const g = directionTouchee(m);
+  prise = { id: ev.pointerId, m0: m, dx: 0, dy: 0, gx: g.x, gy: g.y, gz: g.z,
             debut: performance.now(), loin: 0, a_parle: false };
   $("scene").classList.add("tient");
 });
-
 $("scene").addEventListener("pointermove", ev => {
   if (!prise || ev.pointerId !== prise.id) return;
   const m = versScene(ev);
-  prise.dx = m.x - prise.x0; prise.dy = m.y - prise.y0;
+  prise.dx = m.x - prise.m0.x; prise.dy = m.y - prise.m0.y;
   const dist = Math.hypot(prise.dx, prise.dy);
   prise.loin = Math.max(prise.loin, dist);
   if (!prise.a_parle && dist > 70) { prise.a_parle = true; parler(auHasard(PHRASES.etire)); }
   if (dist > SEUIL_ARRACHE) arracher();
 });
-
-function lacher() {
-  prise = null;
-  $("scene").classList.remove("tient");
-}
-
+function lacher() { prise = null; $("scene").classList.remove("tient"); }
 $("scene").addEventListener("pointerup", ev => {
   if (!prise || ev.pointerId !== prise.id) return;
-  const appuiBref = prise.loin < 10 && performance.now() - prise.debut < 350;
-  const x = prise.x0, y = prise.y0;
+  const appuiBref = prise.loin < 10 && performance.now() - prise.debut < 350, m = prise.m0;
   lacher();                                                    // relâché : la gelée revient en tremblant toute seule
-  if (appuiBref) tapoter(x, y);
+  if (appuiBref) tapoter(m);
 });
 $("scene").addEventListener("pointercancel", lacher);
 
 // Tiré trop loin : le bout étiré se détache et part vers le doigt
 function arracher() {
   const d = Math.hypot(prise.dx, prise.dy), ux = prise.dx / d, uy = prise.dy / d;
-  // le point le plus étiré du contour = là où naît le morceau
-  let bout = pts[0], meilleur = -1;
-  for (const p of pts) { const s = Math.cos(p.a - prise.angle); if (s > meilleur) { meilleur = s; bout = p; } }
-  lancerBlop(bout.px, bout.py, 26, ux * 40, uy * 40 - 20, 1.4);
-  lancerBlop(bout.px, bout.py, 10, ux * 70 + 10, uy * 70, 1.2);
+  // le point le plus étiré = là où naît le morceau
+  let meilleur = 0, score = -1;
+  for (let i = 0; i < N; i++) { const s = dir[i*3] * prise.gx + dir[i*3+1] * prise.gy + dir[i*3+2] * prise.gz; if (s > score) { score = s; meilleur = i; } }
+  const k = meilleur * 3, bout = aLEcran(pos[k], pos[k+1], pos[k+2]);
+  lancerBlop(bout.x, bout.y, 28, ux * 40, uy * 40 - 20, 1.4);
+  lancerBlop(bout.x, bout.y, 11, ux * 70 + 10, uy * 70, 1.2);
   // la partie étirée se rétracte d'un coup (elle vient de perdre un morceau)
-  for (const p of pts) { const s = Math.max(0, Math.cos(p.a - prise.angle)); p.ox *= 1 - s * 0.8; p.oy *= 1 - s * 0.8; p.vx -= ux * s * 150; p.vy -= uy * s * 150; }
+  for (let i = 0; i < N; i++) {
+    const j = i * 3, s = Math.max(0, dir[j] * prise.gx + dir[j+1] * prise.gy + dir[j+2] * prise.gz);
+    dec[j] *= 1 - s * 0.8; dec[j+1] *= 1 - s * 0.8; dec[j+2] *= 1 - s * 0.8;
+    vit[j] -= ux * s * 1.7; vit[j+1] += uy * s * 1.7;
+  }
   etat.blops += 1;
   lacher();
   parler(auHasard(PHRASES.arrache));
@@ -301,128 +463,68 @@ function arracher() {
 }
 
 /* =========================================================
-   8. LA BOUCLE D'ANIMATION (une image à chaque rafraîchissement d'écran)
+   9. LA BOUCLE D'ANIMATION (une image à chaque rafraîchissement d'écran)
    ========================================================= */
-function pas(dt) {
-  // a) Le flottement : le centre monte et descend doucement
-  phase += dt * 2 * Math.PI / 3.6;
-  const flotte = -14 * doux * Math.sin(phase) * (prise ? 0.3 : 1);
-
-  // b) Le centre suit un peu le doigt (ressort mou)
-  const cibleX = prise ? prise.dx * 0.25 : 0, cibleY = prise ? prise.dy * 0.25 : 0;
-  tirCentre.vx += ((cibleX - tirCentre.x) * 90 - tirCentre.vx * 9) * dt;
-  tirCentre.vy += ((cibleY - tirCentre.y) * 90 - tirCentre.vy * 9) * dt;
-  tirCentre.x += tirCentre.vx * dt; tirCentre.y += tirCentre.vy * dt;
-
-  const ancienX = centre.x, ancienY = centre.y;
-  centre.x = repos.x + tirCentre.x;
-  centre.y = repos.y + flotte + tirCentre.y;
-  // Inertie : quand le centre bouge, le contour « traîne » derrière (c'est ce qui fait gelée)
-  for (const p of pts) { p.ox -= (centre.x - ancienX) * 0.7; p.oy -= (centre.y - ancienY) * 0.7; }
-
-  // c) Chaque point du contour : ressort + voisins + doigt
-  for (let i = 0; i < N; i++) {
-    const p = pts[i], av = pts[(i + N - 1) % N], ap = pts[(i + 1) % N];
-    let fx = -RAIDEUR * p.ox - FROTTEMENT * p.vx + VOISINS * ((av.ox + ap.ox) / 2 - p.ox);
-    let fy = -RAIDEUR * p.oy - FROTTEMENT * p.vy + VOISINS * ((av.oy + ap.oy) / 2 - p.oy);
-    if (prise) {
-      // les points proches de l'endroit attrapé sont tirés vers le doigt, les autres presque pas
-      const s = Math.max(0, Math.cos(p.a - prise.angle)), poids = s * s * s * s;
-      fx += 500 * (prise.dx * 0.9 * poids - p.ox) * poids;
-      fy += 500 * (prise.dy * 0.9 * poids - p.oy) * poids;
-    }
-    p.vx += fx * dt; p.vy += fy * dt;
-  }
-  for (const p of pts) {
-    // Garde-fous : vitesse et déformation limitées, pour que Puru ne s'emporte jamais
-    const v = Math.hypot(p.vx, p.vy);
-    if (v > VITESSE_MAX) { p.vx *= VITESSE_MAX / v; p.vy *= VITESSE_MAX / v; }
-    p.ox += p.vx * dt; p.oy += p.vy * dt;
-    const o = Math.hypot(p.ox, p.oy), max = prise ? DEFORME_MAX_TIRE : DEFORME_MAX;
-    // au-delà de la limite, on ramène le point en douceur (pas d'un coup, sinon ça « saute » quand on lâche)
-    if (o > max) { const k = prise ? max / o : Math.max(max / o, 0.97); p.ox *= k; p.oy *= k; }
-  }
-}
-
-// Courbe lisse fermée passant par tous les points (spline de Catmull-Rom)
-function chemin(P) {
-  let d = `M${P[0].px.toFixed(1)},${P[0].py.toFixed(1)}`;
-  for (let i = 0; i < N; i++) {
-    const p0 = P[(i + N - 1) % N], p1 = P[i], p2 = P[(i + 1) % N], p3 = P[(i + 2) % N];
-    d += `C${(p1.px + (p2.px - p0.px) / 6).toFixed(1)},${(p1.py + (p2.py - p0.py) / 6).toFixed(1)} ` +
-         `${(p2.px - (p3.px - p1.px) / 6).toFixed(1)},${(p2.py - (p3.py - p1.py) / 6).toFixed(1)} ` +
-         `${p2.px.toFixed(1)},${p2.py.toFixed(1)}`;
-  }
-  return d + "Z";
-}
-
-const bullesIn = [...document.querySelectorAll(".bulleIn")];
-const placesBulles = [[24, -20], [-30, 22], [34, 30], [-12, -34]];
+// Le point de la surface où est posé le visage : celui qui regarde vers nous, un peu au-dessus du milieu
+let pointVisage = 0;
+{ let s = -2; for (let i = 0; i < N; i++) { const v = dir[i*3+1] * 0.15 + dir[i*3+2]; if (v > s) { s = v; pointVisage = i; } } }
 
 function boucle(maintenant) {
   const dt = Math.min(0.05, (maintenant - dernier) / 1000);    // temps écoulé (limité si l'appli était en pause)
   dernier = maintenant;
   temps += dt;
-  // 4 petits pas de calcul par image : la simulation reste stable et fluide
-  for (let k = 0; k < 4; k++) pas(dt / 4);
+  for (let k = 0; k < 4; k++) pas(dt / 4);                     // 4 petits pas de calcul par image : stable et fluide
 
   // Position finale de chaque point : sa place de repos (qui ondule doucement) + son décalage
-  let moyX = 0, moyY = 0;
-  for (const p of pts) {
-    const ondule = 1 + (0.035 * Math.sin(3 * p.a + 1.7 * temps) + 0.025 * Math.sin(2 * p.a - 1.1 * temps)) * doux;
-    p.px = centre.x + Math.cos(p.a) * RX * ondule + p.ox;
-    p.py = centre.y + Math.sin(p.a) * RY * ondule + p.oy;
-    moyX += p.ox; moyY += p.oy;
+  for (let i = 0; i < N; i++) {
+    const k = i * 3, x = dir[k], y = dir[k+1], z = dir[k+2];
+    const ondule = 1 + (0.03 * Math.sin(3 * x + 2 * z + 1.7 * temps) + 0.022 * Math.sin(2.5 * y - 1.5 * x - 1.1 * temps)) * doux;
+    pos[k]   = x * FORME[0] * ondule + dec[k];
+    pos[k+1] = y * FORME[1] * ondule + dec[k+1];
+    pos[k+2] = z * FORME[2] * ondule + dec[k+2];
   }
-  moyX /= N; moyY /= N;
 
-  // Dessin de la gelée et de tout ce qu'elle contient
-  const d = chemin(pts);
-  $("gelee").setAttribute("d", d);
-  $("formeClip").setAttribute("d", d);
-  $("coeur").setAttribute("cx", (centre.x + moyX * 0.5).toFixed(1));
-  $("coeur").setAttribute("cy", (centre.y + 8 + moyY * 0.5).toFixed(1));
-  $("reflet").setAttribute("transform", `translate(${(centre.x - 28 + moyX * 0.8).toFixed(1)},${(centre.y - 46 + moyY * 0.8).toFixed(1)}) rotate(-18)`);
-  bullesIn.forEach((b, i) => {
-    const [bx, by] = placesBulles[i];
-    b.setAttribute("cx", (centre.x + bx + 5 * Math.sin(temps * 0.6 + i * 2) + moyX * 0.3).toFixed(1));
-    b.setAttribute("cy", (centre.y + by + 6 * Math.cos(temps * 0.5 + i) + moyY * 0.3).toFixed(1));
-  });
+  if (gl) {
+    calculerNormales();
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufPos); gl.bufferData(gl.ARRAY_BUFFER, pos, gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufNor); gl.bufferData(gl.ARRAY_BUFFER, nor, gl.DYNAMIC_DRAW);
+    gl.uniform2f(uCentre, centre.x + DECALAGE.x, centre.y + DECALAGE.y);
+    gl.uniform1f(uEchelle, ECHELLE);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.drawElements(gl.TRIANGLES, nbIndices, gl.UNSIGNED_SHORT, 0);
+  }
 
-  // L'expression : la cible dépend de la distance d'étirement, et l'ouverture y glisse en douceur
+  // L'expression : plus on tire, plus la bouche s'ouvre (en douceur)
   const cibleOuv = prise ? Math.min(1, Math.max(0, (Math.hypot(prise.dx, prise.dy) - 15) / 110)) : 0;
   ouverture += (cibleOuv - ouverture) * (1 - Math.exp(-dt * 7));
   $("visage").style.setProperty("--o", ouverture.toFixed(3));
-  // La bouche : un sourire (courbe vers le bas) qui se transforme petit à petit en « o »
-  // Deux courbes (bord du haut et bord du bas) : confondues = sourire, écartées = « o » bien rond
-  // largeur 15 → 8 ; le bord du haut passe de « creusé vers le bas » à « bombé vers le haut »
-  const o = ouverture, w = 15 - 7 * o, dy = -4 * o;
-  const haut = 8 - 18.7 * o, bas = 8 + 2.7 * o;        // hauteur des courbes (8 = sourire, ±10,7 = cercle)
-  const cx = w * (0.5 + 0.5 * o);                       // écart des poignées : plus large = plus rond
+  const o = ouverture, w = 15 - 7 * o, dyB = -4 * o, haut = 8 - 18.7 * o, bas = 8 + 2.7 * o, cxB = w * (0.5 + 0.5 * o);
   const f = v => v.toFixed(2);
   $("bouche").setAttribute("d",
-    `M${f(-w)},${f(dy)} C${f(-cx)},${f(dy + haut)} ${f(cx)},${f(dy + haut)} ${f(w)},${f(dy)} ` +
-    `C${f(cx)},${f(dy + bas)} ${f(-cx)},${f(dy + bas)} ${f(-w)},${f(dy)}`);
+    `M${f(-w)},${f(dyB)} C${f(-cxB)},${f(dyB + haut)} ${f(cxB)},${f(dyB + haut)} ${f(w)},${f(dyB)} ` +
+    `C${f(cxB)},${f(dyB + bas)} ${f(-cxB)},${f(dyB + bas)} ${f(-w)},${f(dyB)}`);
 
-  // Le visage suit le centre, avec un petit retard « mou »
-  $("visage").style.transform = `translate(${(centre.x + moyX * 0.6).toFixed(1)}px, ${(centre.y - 4 + moyY * 0.6).toFixed(1)}px)`;
+  // Le visage est collé à la surface : il suit le point de devant quand la gelée se déforme
+  const kv = pointVisage * 3, pv = aLEcran(pos[kv], pos[kv+1], pos[kv+2]);
+  const penche = Math.max(-25, Math.min(25, dec[kv] * 30));
+  $("visage").style.transform = `translate(${f(pv.x)}px, ${f(pv.y + 4)}px) rotate(${f(penche)}deg)`;
 
   // L'ombre : plus petite et plus pâle quand Puru est haut
   const hauteur = Math.max(0, Math.min(1, (repos.y + 14 - centre.y) / 40));
-  $("ombre").style.transform = `translateX(${(centre.x - repos.x).toFixed(1)}px) scale(${(1.1 - 0.35 * hauteur).toFixed(3)})`;
+  $("ombre").style.transform = `translateX(${f(centre.x - repos.x)}px) scale(${(1.1 - 0.35 * hauteur).toFixed(3)})`;
   $("ombre").style.opacity = (0.9 - 0.45 * hauteur).toFixed(3);
 
   requestAnimationFrame(boucle);
 }
 
 /* =========================================================
-   9. MISE À JOUR AUTOMATIQUE
+   10. MISE À JOUR AUTOMATIQUE
    L'iPhone garde souvent l'ancienne version en mémoire.
    À chaque ouverture, Puru va lire la version en ligne (sans passer par la mémoire)
    et, si elle est plus récente, il se recharge tout seul.
    → À chaque modification du fichier, il suffit de changer le numéro ci-dessous.
    ========================================================= */
-const VERSION = "7";
+const VERSION = "8";
 $("version").textContent = "version " + VERSION;
 function verifierMiseAJour() {
   fetch(location.pathname + "?verif=" + Date.now(), { cache: "no-store" })
@@ -437,7 +539,7 @@ verifierMiseAJour();
 document.addEventListener("visibilitychange", () => { if (!document.hidden) verifierMiseAJour(); });
 
 /* =========================================================
-   10. DÉMARRAGE
+   11. DÉMARRAGE
    ========================================================= */
 afficher();
 parler(auHasard(PHRASES.seul));
