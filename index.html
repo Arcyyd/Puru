@@ -62,6 +62,16 @@ h1{margin:0;font-size:32px;font-weight:600;line-height:1.05;letter-spacing:.5px}
 .compteur b{font-size:22px;font-weight:600;color:var(--ink);margin-left:4px}
 .astuce{margin:2px 0 0;font-size:13px;color:var(--doux)}
 .version{margin:2px 0 0;font-size:13px;color:rgba(169,175,217,.5)}
+
+/* ---- Zone de discussion : un champ de texte et un bouton ---- */
+.discussion{display:flex;gap:8px;width:min(340px,90vw);margin:10px auto 0}
+.discussion input{flex:1;min-height:44px;padding:10px 14px;border-radius:22px;border:1px solid rgba(255,79,216,.35);
+  background:rgba(255,255,255,.07);color:var(--ink);font:16px "Fredoka",system-ui,sans-serif;outline:none;-webkit-user-select:text;user-select:text}
+.discussion input::placeholder{color:rgba(169,175,217,.6)}
+.discussion input:focus{border-color:var(--neon);box-shadow:0 0 0 3px rgba(255,79,216,.18)}
+.discussion button{min-width:44px;min-height:44px;padding:0 16px;border:0;border-radius:22px;background:linear-gradient(135deg,#4a58d8,var(--neon));
+  color:#fff;font:600 15px "Fredoka",system-ui,sans-serif;cursor:pointer}
+.discussion button:disabled{opacity:.5}
 </style>
 </head>
 <body>
@@ -78,7 +88,11 @@ h1{margin:0;font-size:32px;font-weight:600;line-height:1.05;letter-spacing:.5px}
 
   <footer class="pied">
     <p class="compteur">Blops perdus :<b id="nBlops">0</b></p>
-    <p class="astuce">Tapote-le, ou garde le doigt dessus et tire.</p>
+    <p class="astuce">Tapote-le, étire-le, ou parle-lui.</p>
+    <form class="discussion" id="discussion" autocomplete="off">
+      <input id="saisie" type="text" maxlength="300" placeholder="Dis quelque chose à Puru…" aria-label="Message pour Puru">
+      <button id="envoyer" type="submit">Envoyer</button>
+    </form>
     <p class="version" id="version"></p>
   </footer>
 </main>
@@ -112,12 +126,14 @@ function afficher() { $("nBlops").textContent = etat.blops; }
    3. LA BULLE DE DIALOGUE (s'efface toute seule)
    ========================================================= */
 let minuterieBulle;
-function parler(texte) {
+let derniereParole = 0;
+function parler(texte, sansFin) {
   const b = $("bulle");
-  b.textContent = texte;
+  b.textContent = texte;                                       // textContent : le texte de l'IA est affiché tel quel, jamais interprété comme du code
   b.classList.add("on");
+  derniereParole = Date.now();
   clearTimeout(minuterieBulle);
-  minuterieBulle = setTimeout(() => b.classList.remove("on"), 4500);
+  if (!sansFin) minuterieBulle = setTimeout(() => b.classList.remove("on"), Math.min(12000, 4000 + texte.length * 60));
 }
 
 /* =========================================================
@@ -561,13 +577,50 @@ function boucle(maintenant) {
 }
 
 /* =========================================================
-   10. MISE À JOUR AUTOMATIQUE
+   10. PARLER À PURU (via le relais Cloudflare)
+   ========================================================= */
+// ↓ L'adresse de ton relais Cloudflare (à remplir une fois le relais créé)
+const RELAIS = "https://puru.k67yzwzfzm.workers.dev";
+let historique = [];                                           // les derniers échanges, pour qu'il suive la conversation
+let enAttente = false;
+
+// Petite secousse de la gelée quand il parle
+function bavarder() { for (let i = 0; i < N * 3; i += 3) { vit[i] += dir[i] * 1.1; vit[i+1] += dir[i+1] * 1.1; vit[i+2] += dir[i+2] * 1.1; } }
+
+$("discussion").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const texte = $("saisie").value.trim();
+  if (!texte || enAttente) return;
+  $("saisie").value = "";
+  if (!RELAIS) { parler("Je n'ai pas encore de cerveau… Mon relais n'est pas branché."); return; }
+  enAttente = true; $("envoyer").disabled = true;
+  parler("…", true);                                           // il réfléchit
+  try {
+    const r = await fetch(RELAIS, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: texte, historique })
+    });
+    const donnees = await r.json();
+    if (!r.ok || !donnees.reponse) throw new Error(donnees.erreur || "pas de réponse");
+    parler(donnees.reponse);
+    bavarder();
+    historique.push({ role: "user", content: texte }, { role: "assistant", content: donnees.reponse });
+    historique = historique.slice(-6);
+  } catch (e) {
+    parler("Oups, mon cerveau a glissé. Tu peux répéter ?");
+  }
+  enAttente = false; $("envoyer").disabled = false;
+});
+
+/* =========================================================
+   11. MISE À JOUR AUTOMATIQUE
    L'iPhone garde souvent l'ancienne version en mémoire.
    À chaque ouverture, Puru va lire la version en ligne (sans passer par la mémoire)
    et, si elle est plus récente, il se recharge tout seul.
    → À chaque modification du fichier, il suffit de changer le numéro ci-dessous.
    ========================================================= */
-const VERSION = "10";
+const VERSION = "11";
 $("version").textContent = "version " + VERSION;
 function verifierMiseAJour() {
   fetch(location.pathname + "?verif=" + Date.now(), { cache: "no-store" })
@@ -582,13 +635,14 @@ verifierMiseAJour();
 document.addEventListener("visibilitychange", () => { if (!document.hidden) verifierMiseAJour(); });
 
 /* =========================================================
-   11. DÉMARRAGE
+   12. DÉMARRAGE
    ========================================================= */
 afficher();
 parler(auHasard(PHRASES.seul));
 requestAnimationFrame(boucle);
 // De temps en temps, il parle tout seul
-setInterval(() => { if (!prise && Math.random() < 0.5) parler(auHasard(PHRASES.seul)); }, 25000);
+// (sauf s'il vient de parler, ou s'il attend une réponse)
+setInterval(() => { if (!prise && !enAttente && Date.now() - derniereParole > 20000 && Math.random() < 0.5) parler(auHasard(PHRASES.seul)); }, 25000);
 }
 </script>
 </body>
