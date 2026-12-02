@@ -329,6 +329,169 @@ function pas(dt) {
 }
 
 /* =========================================================
+   5 bis. LES FORMES QUE PURU PEUT PRENDRE
+   Chaque forme est décrite par une « fonction de distance » : pour un point
+   de l'espace, elle dit à quelle distance il est de la surface de la forme
+   (négatif = dedans, positif = dehors). On assemble des formes de base
+   (boules, boîtes, tubes, disques) pour dessiner une moto, une fleur, etc.
+   Pour chaque point de Puru, on part du centre dans sa direction et on avance
+   jusqu'à sortir de la forme : c'est là que ce point doit aller.
+   ========================================================= */
+const lon = (x, y, z) => Math.sqrt(x * x + y * y + z * z);
+// Boule étirée (ellipsoïde) de rayons rx, ry, rz
+function dEllipsoide(x, y, z, rx, ry, rz) {
+  const k0 = lon(x / rx, y / ry, z / rz), k1 = lon(x / (rx * rx), y / (ry * ry), z / (rz * rz));
+  return k1 === 0 ? -Math.min(rx, ry, rz) : k0 * (k0 - 1) / k1;
+}
+// Boîte aux coins arrondis (demi-tailles hx, hy, hz ; arrondi r)
+function dBoite(x, y, z, hx, hy, hz, r) {
+  const qx = Math.abs(x) - hx + r, qy = Math.abs(y) - hy + r, qz = Math.abs(z) - hz + r;
+  return lon(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0) - r;
+}
+// Tube aux bouts arrondis, du point a au point b, de rayon r
+function dTube(x, y, z, ax, ay, az, bx, by, bz, r) {
+  const px = x - ax, py = y - ay, pz = z - az, ux = bx - ax, uy = by - ay, uz = bz - az;
+  const h = Math.max(0, Math.min(1, (px * ux + py * uy + pz * uz) / (ux * ux + uy * uy + uz * uz)));
+  return lon(px - ux * h, py - uy * h, pz - uz * h) - r;
+}
+// Disque épais (une roue), face à nous : rayon R, demi-épaisseur e, arrondi r
+function dDisque(x, y, z, R, e, r) {
+  const a = Math.hypot(x, y) - R + r, b = Math.abs(z) - e + r;
+  return Math.min(Math.max(a, b), 0) + Math.hypot(Math.max(a, 0), Math.max(b, 0)) - r;
+}
+// Transforme une forme plate (2D) en forme épaisse de demi-épaisseur e
+function epaissir(d2, z, e, r) {
+  const a = d2 + r, b = Math.abs(z) - e + r;
+  return Math.min(Math.max(a, b), 0) + Math.hypot(Math.max(a, 0), Math.max(b, 0)) - r;
+}
+// Tourne un point (x, y) d'un angle a
+const tourner = (x, y, a) => [x * Math.cos(a) + y * Math.sin(a), -x * Math.sin(a) + y * Math.cos(a)];
+
+const FORMES_3D = {
+  // Une petite moto « jouet » vue de côté : deux grosses roues, un corps, un réservoir, une selle et un guidon
+  // (tout est assez épais, pour que la gelée ait assez de matière pour dessiner chaque partie)
+  moto: (x, y, z) => Math.min(
+    dDisque(x + 0.58, y + 0.38, z, 0.44, 0.3, 0.12),
+    dDisque(x - 0.58, y + 0.38, z, 0.44, 0.3, 0.12),
+    dBoite(x, y + 0.06, z, 0.58, 0.3, 0.26, 0.1),
+    dEllipsoide(x - 0.1, y - 0.3, z, 0.34, 0.2, 0.28),
+    dBoite(x + 0.42, y - 0.28, z, 0.28, 0.08, 0.24, 0.06),
+    dTube(x, y, z, 0.58, -0.38, 0, 0.5, 0.52, 0, 0.09),
+    dTube(x, y, z, 0.5, 0.52, -0.38, 0.5, 0.52, 0.38, 0.08)),
+  // Une fleur : un cœur rond, six pétales, une tige et une feuille
+  fleur: (x, y, z) => {
+    let d = dEllipsoide(x, y, z, 0.3, 0.3, 0.2);
+    for (let k = 0; k < 6; k++) {
+      const [u, v] = tourner(x, y, k * Math.PI / 3);
+      d = Math.min(d, dEllipsoide(u - 0.52, v, z, 0.42, 0.24, 0.12));
+    }
+    d = Math.min(d, dTube(x, y, z, 0, -0.3, 0, 0, -1.3, 0, 0.07));
+    const [fu, fv] = tourner(x - 0.22, y + 0.9, 0.5);
+    return Math.min(d, dEllipsoide(fu, fv, z, 0.26, 0.1, 0.06));
+  },
+  // Un cœur (dessin classique en 2D, rendu épais)
+  coeur: (x, y, z) => {
+    const s = 1.25, px = Math.abs(x) / s, py = y / s + 0.55;
+    let d2;
+    if (px + py > 1) d2 = Math.hypot(px - 0.25, py - 0.75) - Math.SQRT2 / 4;
+    else {
+      const m = 0.5 * Math.max(px + py, 0);
+      d2 = Math.sqrt(Math.min((px) ** 2 + (py - 1) ** 2, (px - m) ** 2 + (py - m) ** 2)) * Math.sign(px - py);
+    }
+    return epaissir(d2 * s, z, 0.3, 0.12);
+  },
+  // Une étoile à cinq branches, épaisse
+  etoile: (x, y, z) => {
+    const k1x = 0.809016994375, k1y = -0.587785252292, k2x = -k1x, k2y = k1y, r = 1.2, rf = 0.48;
+    let px = Math.abs(x), py = y + 0.05;
+    let t = 2 * Math.max(k1x * px + k1y * py, 0); px -= t * k1x; py -= t * k1y;
+    t = 2 * Math.max(k2x * px + k2y * py, 0); px -= t * k2x; py -= t * k2y;
+    px = Math.abs(px); py -= r;
+    const bax = rf * -k1y, bay = rf * k1x - 1;
+    const h = Math.max(0, Math.min(r, (px * bax + py * bay) / (bax * bax + bay * bay)));
+    const d2 = Math.hypot(px - bax * h, py - bay * h) * Math.sign(py * bax - px * bay);
+    return epaissir(d2, z, 0.22, 0.1);
+  },
+  // Une tête de chat : une tête ronde et deux oreilles pointues
+  chat: (x, y, z) => {
+    let d = dEllipsoide(x, y + 0.08, z, 0.88, 0.72, 0.7);
+    for (const c of [-1, 1]) {
+      const [u, v] = tourner(x - c * 0.5, y - 0.62, c * 0.35);
+      d = Math.min(d, dEllipsoide(u, v, z, 0.2, 0.36, 0.12));
+    }
+    return d;
+  },
+  // Un poisson : un corps allongé, une queue en V et une nageoire sur le dos
+  poisson: (x, y, z) => {
+    let d = dEllipsoide(x - 0.15, y, z, 0.8, 0.5, 0.38);
+    for (const c of [-1, 1]) {
+      const [u, v] = tourner(x + 0.72, y - c * 0.24, c * 0.65);
+      d = Math.min(d, dEllipsoide(u, v, z, 0.42, 0.17, 0.2));
+    }
+    return Math.min(d, dEllipsoide(x - 0.05, y - 0.48, z, 0.34, 0.18, 0.12));
+  }
+};
+
+// Les mots qui font changer Puru de forme (si l'IA n'en propose pas)
+const MOTS_FORMES = {
+  moto: /\b(motos?|motard|bécane|bécanes|deux[- ]roues|bikers?)\b/i,
+  fleur: /\b(fleurs?|roses?|tulipes?|marguerites?|jardin|bouquet)\b/i,
+  coeur: /\b(c(?:oe|œ)urs?|amour|amoureux|amoureuse|je t'aime|bisous?)\b/i,
+  etoile: /\b(étoiles?|etoiles?|ciel étoilé|constellations?|star)\b/i,
+  chat: /\b(chats?|chatons?|minou|miaou|félin)\b/i,
+  poisson: /\b(poissons?|aquarium|pêche|océan|requin)\b/i
+};
+function detecterForme(texte) {
+  for (const nom in MOTS_FORMES) if (MOTS_FORMES[nom].test(texte)) return nom;
+  return null;
+}
+
+// Point de départ des « rayons » pour chaque forme (le centre, sauf exception) :
+// pour la moto, on part d'entre les deux roues, pour que les roues soient bien rondes
+const ORIGINES_FORMES = { moto: [0, -0.28, 0] };
+
+// Calcule, pour chaque point de Puru, sa place dans une forme (une seule fois par forme, puis gardé en mémoire)
+const cachesFormes = {};
+function placesDansForme(nom) {
+  if (cachesFormes[nom]) return cachesFormes[nom];
+  const f = FORMES_3D[nom], places = new Float32Array(N * 3);
+  const [ox, oy, oz] = ORIGINES_FORMES[nom] || [0, 0, 0];
+  for (let i = 0; i < N; i++) {
+    const dx = dir[i*3], dy = dir[i*3+1], dz = dir[i*3+2];
+    // on avance depuis le point de départ par petits pas, et on retient le point le plus
+    // lointain encore dans la forme (ainsi une roue séparée du corps par un petit vide est quand même atteinte)
+    let r = -1;
+    for (let t = 0; t < 2.2; t += 0.01) if (f(ox + dx * t, oy + dy * t, oz + dz * t) < 0) r = t;
+    if (r < 0) r = 1;
+    places[i*3] = ox + dx * r; places[i*3+1] = oy + dy * r; places[i*3+2] = oz + dz * r;
+  }
+  return (cachesFormes[nom] = places);
+}
+
+// État de la transformation
+let formeActuelle = null, formeSuivante = null;
+let transfo = 0, transfoCible = 0;            // 0 = Puru normal, 1 = complètement transformé
+let minuterieForme;
+const DUREE_FORME = 15000;                    // il garde la forme 15 secondes
+
+function prendreForme(nom) {
+  if (!FORMES_3D[nom]) return;
+  clearTimeout(minuterieForme);
+  if (formeActuelle && formeActuelle !== nom && transfo > 0.05) {
+    formeSuivante = nom; transfoCible = 0;     // il redevient d'abord une boule, puis prend la nouvelle forme
+  } else {
+    formeActuelle = nom; formeSuivante = null; transfoCible = 1;
+  }
+  for (let i = 0; i < N * 3; i += 3) { vit[i] += dir[i] * 1.5; vit[i+1] += dir[i+1] * 1.5; vit[i+2] += dir[i+2] * 1.5; }   // « bloup ! »
+  minuterieForme = setTimeout(() => { transfoCible = 0; formeSuivante = null; }, DUREE_FORME);
+}
+function avancerTransformation(dt) {
+  transfo += (transfoCible - transfo) * (1 - Math.exp(-dt * 3));
+  if (formeSuivante && transfo < 0.05) { formeActuelle = formeSuivante; formeSuivante = null; transfoCible = 1; }
+  if (!formeSuivante && transfoCible === 0 && transfo < 0.01) { transfo = 0; formeActuelle = null; }
+}
+
+/* =========================================================
    6. LE DESSIN 3D (WebGL)
    Pour chaque image : on calcule la position finale de chaque point,
    l'orientation de la surface (les « normales », pour la lumière),
@@ -622,13 +785,18 @@ function boucle(maintenant) {
   temps += dt;
   for (let k = 0; k < 4; k++) pas(dt / 4);                     // 4 petits pas de calcul par image : stable et fluide
 
-  // Position finale de chaque point : sa place de repos (qui ondule doucement) + son décalage
+  // Position finale de chaque point : sa place de repos (qui ondule doucement) + son décalage.
+  // Pendant une transformation, la place de repos glisse de la boule vers la forme choisie.
+  avancerTransformation(dt);
+  const places = formeActuelle ? placesDansForme(formeActuelle) : null, t = places ? transfo : 0;
   for (let i = 0; i < N; i++) {
     const k = i * 3, x = dir[k], y = dir[k+1], z = dir[k+2];
-    const ondule = 1 + (0.03 * Math.sin(3 * x + 2 * z + 1.7 * temps) + 0.022 * Math.sin(2.5 * y - 1.5 * x - 1.1 * temps)) * doux;
-    pos[k]   = x * FORME[0] * ondule + dec[k];
-    pos[k+1] = y * FORME[1] * ondule + dec[k+1];
-    pos[k+2] = z * FORME[2] * ondule + dec[k+2];
+    const ondule = 1 + (0.03 * Math.sin(3 * x + 2 * z + 1.7 * temps) + 0.022 * Math.sin(2.5 * y - 1.5 * x - 1.1 * temps)) * doux * (1 - 0.6 * t);
+    let bx = x * FORME[0], by = y * FORME[1], bz = z * FORME[2];
+    if (t > 0) { bx += (places[k] - bx) * t; by += (places[k+1] - by) * t; bz += (places[k+2] - bz) * t; }
+    pos[k]   = bx * ondule + dec[k];
+    pos[k+1] = by * ondule + dec[k+1];
+    pos[k+2] = bz * ondule + dec[k+2];
   }
 
   // L'expression : plus on tire, plus la bouche s'ouvre (en douceur) — envoyée au dessin 3D
@@ -745,6 +913,9 @@ $("discussion").addEventListener("submit", async ev => {
     if (!r.ok || !donnees.reponse) throw new Error(donnees.erreur || "pas de réponse");
     parler(donnees.reponse);
     bavarder();
+    // Changement de forme : celle proposée par l'IA, sinon un mot-clé dans ton message ou dans sa réponse
+    const forme = FORMES_3D[donnees.forme] ? donnees.forme : (detecterForme(texte) || detecterForme(donnees.reponse));
+    if (forme) prendreForme(forme);
     historique.push({ role: "user", content: texte }, { role: "assistant", content: donnees.reponse });
     historique = historique.slice(-6);
   } catch (e) {
@@ -760,7 +931,7 @@ $("discussion").addEventListener("submit", async ev => {
    et, si elle est plus récente, il se recharge tout seul.
    → À chaque modification du fichier, il suffit de changer le numéro ci-dessous.
    ========================================================= */
-const VERSION = "12";
+const VERSION = "13";
 $("version").textContent = "version " + VERSION;
 function verifierMiseAJour() {
   fetch(location.pathname + "?verif=" + Date.now(), { cache: "no-store" })
