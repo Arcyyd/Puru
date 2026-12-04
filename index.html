@@ -811,7 +811,7 @@ if (AVEC_BABYLON) {
   mat.AddAttribute("dirP");
   mat.AddUniform("uOuv", "float");
   mat.AddUniform("uDort", "float");
-  mat.Vertex_Definitions("varying vec3 vDirP;");
+  mat.Vertex_Definitions("attribute vec3 dirP;\nvarying vec3 vDirP;");   // AddAttribute ne fait que brancher les données : on déclare aussi la variable
   mat.Vertex_MainEnd("vDirP = dirP;");
   mat.Fragment_Definitions(`
     varying vec3 vDirP;
@@ -1405,7 +1405,7 @@ $("discussion").addEventListener("submit", async ev => {
    et, si elle est plus récente, il se recharge tout seul.
    → À chaque modification du fichier, il suffit de changer le numéro ci-dessous.
    ========================================================= */
-const VERSION = "17";
+const VERSION = "18";
 $("version").textContent = "version " + VERSION;
 function verifierMiseAJour() {
   fetch(location.pathname + "?verif=" + Date.now(), { cache: "no-store" })
