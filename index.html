@@ -971,6 +971,7 @@ if (AVEC_BABYLON) {
   // Matériaux simples : noir mat pour le chapeau, rose néon lumineux pour le pompon et les lunettes
   const noir = new BABYLON.StandardMaterial("noir", scene3D);
   noir.diffuseColor = new BABYLON.Color3(0.05, 0.05, 0.09); noir.specularColor = new BABYLON.Color3(0.25, 0.25, 0.35);
+  noir.emissiveColor = new BABYLON.Color3(0.05, 0.04, 0.1);       // un peu de lumière propre pour qu'il ne disparaisse pas dans le fond
   const neon = new BABYLON.StandardMaterial("neon", scene3D);
   neon.diffuseColor = new BABYLON.Color3(1, 0.45, 0.88); neon.emissiveColor = new BABYLON.Color3(0.65, 0.2, 0.55);
   const verre = new BABYLON.StandardMaterial("verre", scene3D);
@@ -978,7 +979,8 @@ if (AVEC_BABYLON) {
 
   // Chapeau de diplômé : un plateau carré (tourné de 45°), une calotte, un pompon qui pend
   const E = ECHELLE;
-  const plateau = BABYLON.MeshBuilder.CreateBox("plateau", { width: 0.95 * E, height: 0.07 * E, depth: 0.95 * E }, scene3D);
+  const plateau = BABYLON.MeshBuilder.CreateBox("plateau", { width: 1.05 * E, height: 0.07 * E, depth: 1.05 * E }, scene3D);
+  plateau.enableEdgesRendering(); plateau.edgesWidth = 2.5; plateau.edgesColor = new BABYLON.Color4(1, 0.55, 0.9, 0.9);   // fin liseré rose néon
   plateau.position.y = 0.2 * E; plateau.rotation.y = Math.PI / 4; plateau.material = noir;
   const calotte = BABYLON.MeshBuilder.CreateCylinder("calotte", { diameterTop: 0.62 * E, diameterBottom: 0.56 * E, height: 0.24 * E, tessellation: 24 }, scene3D);
   calotte.position.y = 0.06 * E; calotte.material = noir;
@@ -1046,11 +1048,12 @@ function placerAccessoires() {
   ch.noeud.setEnabled(ch.taille > 0.02);
   if (ch.taille > 0.02) {
     const p = pointBab(accroches.sommet), n = normaleBab(accroches.sommet);
-    ch.noeud.position.copyFrom(p.subtract(n.scale(16)));          // bien enfoncé sur le sommet
+    ch.noeud.position.copyFrom(p.subtract(n.scale(9)));           // posé sur le sommet, légèrement enfoncé
+    ch.noeud.position.z -= 12;                                       // un peu vers l'avant, pour bien le voir
     ch.noeud.rotationQuaternion = ch.noeud.rotationQuaternion || new BABYLON.Quaternion();
     BABYLON.Quaternion.FromUnitVectorsToRef(HAUT.v, n, ch.noeud.rotationQuaternion);
     // on l'incline un peu vers nous, sinon on ne verrait le plateau que par la tranche
-    ch.noeud.rotationQuaternion.multiplyInPlace(BABYLON.Quaternion.RotationAxis(BABYLON.Axis.X, -0.55));
+    ch.noeud.rotationQuaternion.multiplyInPlace(BABYLON.Quaternion.RotationAxis(BABYLON.Axis.X, -0.4));
     ch.noeud.scaling.setAll(ch.taille);
   }
 
@@ -1685,7 +1688,7 @@ $("discussion").addEventListener("submit", async ev => {
    et, si elle est plus récente, il se recharge tout seul.
    → À chaque modification du fichier, il suffit de changer le numéro ci-dessous.
    ========================================================= */
-const VERSION = "27";
+const VERSION = "28";
 $("version").textContent = "version " + VERSION;
 function verifierMiseAJour() {
   fetch(location.pathname + "?verif=" + Date.now(), { cache: "no-store" })
