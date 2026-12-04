@@ -778,14 +778,14 @@ if (AVEC_BABYLON) {
 
   // Environnement lumineux pour les reflets
   scene3D.environmentTexture = BABYLON.CubeTexture.CreateFromPrefilteredData("https://assets.babylonjs.com/environments/environmentSpecular.env", scene3D);
-  scene3D.environmentIntensity = 0.9;
+  scene3D.environmentIntensity = 0.55;
 
   // Lumières : une blanche en haut à gauche, une rose qui vient d'en dessous
   const lumiere = new BABYLON.DirectionalLight("haut", new BABYLON.Vector3(0.5, -0.7, 0.55), scene3D);
   lumiere.intensity = 2.2;
   const rose = new BABYLON.DirectionalLight("rose", new BABYLON.Vector3(-0.2, 1, 0.3), scene3D);
   rose.diffuse = new BABYLON.Color3(1, 0.3, 0.85); rose.specular = new BABYLON.Color3(1, 0.4, 0.9);
-  rose.intensity = 1.6;
+  rose.intensity = 0.7;
 
   // Le maillage de Puru : mêmes triangles que la sphère, positions mises à jour à chaque image
   mailleBab = new BABYLON.Mesh("puru", scene3D);
@@ -800,12 +800,12 @@ if (AVEC_BABYLON) {
 
   // Le matériau : physique (PBR), avec le visage peint ajouté dans son calcul de couleur
   const mat = new BABYLON.PBRCustomMaterial("gelee", scene3D);
-  mat.albedoColor = new BABYLON.Color3(0.13, 0.16, 0.55);      // bleu nuit
+  mat.albedoColor = new BABYLON.Color3(0.08, 0.1, 0.42);       // bleu nuit
   mat.metallic = 0; mat.roughness = 0.18;
   mat.clearCoat.isEnabled = true; mat.clearCoat.intensity = 1; mat.clearCoat.roughness = 0.04;
   mat.subSurface.isTranslucencyEnabled = true;                  // la lumière traverse la gelée
-  mat.subSurface.translucencyIntensity = 0.9;
-  mat.subSurface.tintColor = new BABYLON.Color3(1, 0.35, 0.85);
+  mat.subSurface.translucencyIntensity = 0.35;
+  mat.subSurface.tintColor = new BABYLON.Color3(0.9, 0.3, 0.8);
   mat.emissiveColor = new BABYLON.Color3(0.04, 0.03, 0.12);    // une très légère lueur propre
   mat.backFaceCulling = false;
   mat.AddAttribute("dirP");
@@ -823,6 +823,7 @@ if (AVEC_BABYLON) {
     }
     float ellipseV(vec2 p, vec2 c, vec2 r) { return (length((p - c) / r) - 1.0) * min(r.x, r.y); }
     float pleinV(float d) { return 1.0 - smoothstep(-0.012, 0.012, d); }
+    float faceBlanc = 0.0, facePupille = 0.0;                   // gardés pour l'étape finale (visage bien net)
   `);
   // Même dessin du visage que dans la version « fait main » (yeux, pupilles, bouche, yeux fermés)
   mat.Fragment_Custom_Albedo(`
@@ -843,9 +844,17 @@ if (AVEC_BABYLON) {
       blanc = mix(blanc, ferme, uDort);
       pupille *= 1.0 - uDort;
       float bouche = pleinV(arcV(uv, vec2(0.0, mix(0.03, -0.17, o)), mix(0.19, 0.055, o), mix(0.55, 3.1416, o), 0.021));
-      surfaceAlbedo = mix(surfaceAlbedo, vec3(0.95, 0.94, 1.0), max(blanc, bouche) * devant);
-      surfaceAlbedo = mix(surfaceAlbedo, vec3(0.03, 0.015, 0.07), pupille * devant);
+      faceBlanc = max(blanc, bouche) * devant;
+      facePupille = pupille * devant;
+      surfaceAlbedo = mix(surfaceAlbedo, vec3(0.95, 0.94, 1.0), faceBlanc);
+      surfaceAlbedo = mix(surfaceAlbedo, vec3(0.03, 0.015, 0.07), facePupille);
     }
+  `);
+  // Étape finale : on repeint le visage par-dessus la lumière, pour qu'il reste bien lisible
+  // (sinon les reflets et la translucidité le délavent)
+  mat.Fragment_Before_FragColor(`
+    finalColor.rgb = mix(finalColor.rgb, vec3(0.93, 0.92, 1.0), faceBlanc * 0.85);
+    finalColor.rgb = mix(finalColor.rgb, vec3(0.04, 0.02, 0.1), facePupille * 0.95);
   `);
   mat.onBindObservable.add(() => {
     const e = mat.getEffect();
@@ -1405,7 +1414,7 @@ $("discussion").addEventListener("submit", async ev => {
    et, si elle est plus récente, il se recharge tout seul.
    → À chaque modification du fichier, il suffit de changer le numéro ci-dessous.
    ========================================================= */
-const VERSION = "18";
+const VERSION = "19";
 $("version").textContent = "version " + VERSION;
 function verifierMiseAJour() {
   fetch(location.pathname + "?verif=" + Date.now(), { cache: "no-store" })
