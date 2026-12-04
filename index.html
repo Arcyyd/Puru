@@ -411,7 +411,7 @@ function pas(dt) {
   // b) Le centre suit un peu le doigt (ressort mou)
   // il suit le doigt quand on le tient, sinon il glisse légèrement selon l'inclinaison du téléphone.
   // Le capteur est « lissé » (il tremble un peu) pour un mouvement fluide et lent, comme dans l'eau.
-  const lisseGyro = 1 - Math.exp(-dt * 2.5);
+  const lisseGyro = 1 - Math.exp(-dt * 4);
   gyro.x += (gyroCible.x - gyro.x) * lisseGyro; gyro.y += (gyroCible.y - gyro.y) * lisseGyro;
   const cx = prise ? prise.dx * 0.25 : gyro.x, cy = prise ? prise.dy * 0.25 : gyro.y;
   // ressort plus mou quand c'est le gyroscope qui guide : il glisse au lieu de sauter
@@ -505,15 +505,15 @@ function unionDouce(a, b, k) { const h = Math.max(k - Math.abs(a - b), 0) / k; r
 // se fondent : la silhouette reste une goutte, mais la surface a du relief.
 // [x, y, z, rayon] de chaque bosse.
 const BULLES_AMAS = [
-  [0, 0.02, 0.02, 0.8],                       // corps principal (le visage)
-  [-0.3, 0.52, 0.02, 0.34],                   // petite bosse en haut à gauche
-  [0.52, 0.12, 0.04, 0.37],                   // bosse sur le côté droit
-  [-0.46, -0.4, 0.06, 0.4],                   // bosse en bas à gauche (il penche un peu)
-  [0.2, -0.56, 0.02, 0.34],                   // petite bosse dessous
-  [0.08, 0.5, -0.32, 0.36],                   // bosse sur le dessus, vers l'arrière
-  [0, -0.3, -0.42, 0.44]                      // le fond, un peu affaissé
+  [0, 0.02, 0.02, 0.86],                      // corps principal (le visage)
+  [-0.3, 0.5, 0.02, 0.3],                     // petite bosse en haut à gauche
+  [0.52, 0.1, 0.04, 0.3],                     // bosse sur le côté droit
+  [-0.46, -0.38, 0.06, 0.32],                 // bosse en bas à gauche
+  [0.2, -0.56, 0.02, 0.28],                   // petite bosse dessous
+  [0.08, 0.5, -0.32, 0.3],                    // bosse sur le dessus, vers l'arrière
+  [0, -0.3, -0.42, 0.36]                      // le fond, un peu affaissé
 ];
-const ARRONDI_AMAS = 0.24;                     // plus grand = bosses plus fondues dans le corps
+const ARRONDI_AMAS = 0.34;                     // plus grand = bosses plus fondues dans le corps
 
 const FORMES_3D = {
   amas: (x, y, z) => {
@@ -622,26 +622,32 @@ function placesDansForme(nom) {
 }
 
 // État de la transformation
-let formeActuelle = null, formeSuivante = null;
+// État de la transformation
+let formeActuelle = null;                     // la forme affichée (ou vers laquelle il va)
+let formeTemporaire = null, finTemporaire = 0; // forme prise pendant la discussion (moto, fleur…)
 let transfo = 0, transfoCible = 0;            // 0 = Puru normal, 1 = complètement transformé
-let minuterieForme;
-const DUREE_FORME = 15000;                    // il garde la forme 15 secondes
+const DUREE_FORME = 15000;                    // il garde une forme de discussion 15 secondes
 
+// La forme voulue maintenant : celle de la discussion (pendant 15 s), sinon sa forme normale
+function formeVoulue() {
+  if (formeTemporaire && Date.now() < finTemporaire) return formeTemporaire;
+  formeTemporaire = null;
+  return null;
+}
 function prendreForme(nom) {
   if (!FORMES_3D[nom]) return;
-  clearTimeout(minuterieForme);
-  if (formeActuelle && formeActuelle !== nom && transfo > 0.05) {
-    formeSuivante = nom; transfoCible = 0;     // il redevient d'abord une boule, puis prend la nouvelle forme
-  } else {
-    formeActuelle = nom; formeSuivante = null; transfoCible = 1;
-  }
+  formeTemporaire = nom; finTemporaire = Date.now() + DUREE_FORME;
   for (let i = 0; i < N * 3; i += 3) { vit[i] += dir[i] * 1.5; vit[i+1] += dir[i+1] * 1.5; vit[i+2] += dir[i+2] * 1.5; }   // « bloup ! »
-  minuterieForme = setTimeout(() => { transfoCible = 0; formeSuivante = null; }, DUREE_FORME);
 }
 function avancerTransformation(dt) {
+  const voulue = formeVoulue();
+  if (voulue !== formeActuelle) {
+    // changer de forme : il redevient d'abord une goutte, puis prend la nouvelle forme
+    if (formeActuelle && transfo > 0.05) transfoCible = 0;
+    else { formeActuelle = voulue; transfoCible = voulue ? 1 : 0; }
+  } else transfoCible = voulue ? 1 : 0;
   transfo += (transfoCible - transfo) * (1 - Math.exp(-dt * 3));
-  if (formeSuivante && transfo < 0.05) { formeActuelle = formeSuivante; formeSuivante = null; transfoCible = 1; }
-  if (!formeSuivante && transfoCible === 0 && transfo < 0.01) { transfo = 0; formeActuelle = null; }
+  if (!formeActuelle && transfo < 0.01) transfo = 0;
 }
 
 /* =========================================================
@@ -799,6 +805,7 @@ if (!gl && !AVEC_BABYLON) {
    la toile telle quelle, et on place nous-mêmes chaque point à l'écran.
    ========================================================= */
 let scene3D = null, mailleBab = null, posBab = null, norBab = null;
+const accroches = {}, accessoires = {};                         // accessoires 3D (chapeau, lunettes) et leurs points d'attache
 if (AVEC_BABYLON) {
   const moteur = new BABYLON.Engine(toile, true, { alpha: true, premultipliedAlpha: false, preserveDrawingBuffer: false, stencil: false });
   moteur.setHardwareScalingLevel(1 / DPR);                      // netteté sur les écrans Retina
@@ -874,7 +881,7 @@ if (AVEC_BABYLON) {
     {
       // La matière : zones un peu plus denses ou plus claires, et de minuscules bulles prises dans la gelée
       float densite = bruit3(vDirP * 3.0) * 0.6 + bruit3(vDirP * 7.0) * 0.4;
-      surfaceAlbedo *= mix(0.9, 1.1, densite);
+      surfaceAlbedo *= mix(0.8, 1.2, densite);
       vec3 cellule = vDirP * 9.0;
       float bulle = hash3(floor(cellule));
       float dBulle = length(fract(cellule) - 0.5);
@@ -918,9 +925,13 @@ if (AVEC_BABYLON) {
     daCouleur *= mix(0.7, 1.0, smoothstep(-0.8, 0.3, normalW.y));
     // TEXTURE : taches de matière peintes (plus sombres) et petites zones plus claires, figées dans la gelée
     float daTache = bruit3(vDirP * 3.5 + 1.7);
-    daCouleur *= mix(1.0, 0.72, smoothstep(0.58, 0.64, daTache));
+    daCouleur *= mix(1.0, 0.58, smoothstep(0.55, 0.61, daTache));
+    // deuxième couche de taches plus petites, et un léger moucheté (comme une gouache)
+    float daTache2 = bruit3(vDirP * 6.5 + 9.1);
+    daCouleur *= mix(1.0, 0.75, smoothstep(0.62, 0.67, daTache2));
+    daCouleur *= 0.9 + 0.2 * bruit3(vDirP * 22.0);
     float daPoint = bruit3(vDirP * 9.0 + 4.2);
-    daCouleur *= mix(1.0, 1.18, smoothstep(0.72, 0.76, daPoint));
+    daCouleur *= mix(1.0, 1.3, smoothstep(0.7, 0.74, daPoint));
     // un peu de la vraie lumière Babylon par-dessus, pour garder le côté gelée translucide
     daCouleur = mix(daCouleur, finalColor.rgb, 0.22);
     // lumière rose qui remonte par en dessous (rebond), et liseré rose néon pâle sur les bords
@@ -948,6 +959,129 @@ if (AVEC_BABYLON) {
     if (e) { e.setFloat("uOuv", ouverture); e.setFloat("uDort", sommeil); e.setFloat("uTemps", temps); }
   });
   mailleBab.material = mat;
+
+  /* --- ACCESSOIRES (objets 3D posés sur la gelée, qui suivent ses mouvements) --- */
+  // Points de la gelée où on accroche les accessoires : le sommet (chapeau) et les deux yeux (lunettes)
+  const plusProche = (vx, vy, vz) => { let m = 0, s = -2; for (let i = 0; i < N; i++) { const d = dir[i*3] * vx + dir[i*3+1] * vy + dir[i*3+2] * vz; if (d > s) { s = d; m = i; } } return m; };
+  accroches.sommet = plusProche(0, 1, 0);
+  const zOeil = Math.sqrt(1 - 0.3 * 0.3 - 0.15 * 0.15);
+  accroches.oeilG = plusProche(-0.3, 0.15, zOeil);
+  accroches.oeilD = plusProche(0.3, 0.15, zOeil);
+
+  // Matériaux simples : noir mat pour le chapeau, rose néon lumineux pour le pompon et les lunettes
+  const noir = new BABYLON.StandardMaterial("noir", scene3D);
+  noir.diffuseColor = new BABYLON.Color3(0.05, 0.05, 0.09); noir.specularColor = new BABYLON.Color3(0.25, 0.25, 0.35);
+  const neon = new BABYLON.StandardMaterial("neon", scene3D);
+  neon.diffuseColor = new BABYLON.Color3(1, 0.45, 0.88); neon.emissiveColor = new BABYLON.Color3(0.65, 0.2, 0.55);
+  const verre = new BABYLON.StandardMaterial("verre", scene3D);
+  verre.diffuseColor = new BABYLON.Color3(0.7, 0.8, 1); verre.alpha = 0.22; verre.specularPower = 64;
+
+  // Chapeau de diplômé : un plateau carré (tourné de 45°), une calotte, un pompon qui pend
+  const E = ECHELLE;
+  const plateau = BABYLON.MeshBuilder.CreateBox("plateau", { width: 0.95 * E, height: 0.07 * E, depth: 0.95 * E }, scene3D);
+  plateau.position.y = 0.2 * E; plateau.rotation.y = Math.PI / 4; plateau.material = noir;
+  const calotte = BABYLON.MeshBuilder.CreateCylinder("calotte", { diameterTop: 0.62 * E, diameterBottom: 0.56 * E, height: 0.24 * E, tessellation: 24 }, scene3D);
+  calotte.position.y = 0.06 * E; calotte.material = noir;
+  const bouton = BABYLON.MeshBuilder.CreateSphere("bouton", { diameter: 0.08 * E, segments: 8 }, scene3D);
+  bouton.position.y = 0.25 * E; bouton.material = neon;
+  const cordon = BABYLON.MeshBuilder.CreateCylinder("cordon", { diameter: 0.025 * E, height: 0.42 * E, tessellation: 6 }, scene3D);
+  cordon.position.set(0.3 * E, 0.06 * E, -0.3 * E); cordon.material = neon;
+  const pompon = BABYLON.MeshBuilder.CreateCylinder("pompon", { diameterTop: 0.03 * E, diameterBottom: 0.1 * E, height: 0.16 * E, tessellation: 10 }, scene3D);
+  pompon.position.set(0.3 * E, -0.2 * E, -0.3 * E); pompon.material = neon;
+  const chapeau = new BABYLON.TransformNode("chapeau", scene3D);
+  for (const m of [plateau, calotte, bouton, cordon, pompon]) m.parent = chapeau;
+  accessoires.chapeau = { noeud: chapeau, taille: 0 };
+
+  // Lunettes : deux montures rondes rose néon, des verres légèrement teintés, un pont entre les deux
+  const lunettes = new BABYLON.TransformNode("lunettes", scene3D);
+  const monture = (nom) => {
+    const t = BABYLON.MeshBuilder.CreateTorus(nom, { diameter: 0.42 * E, thickness: 0.055 * E, tessellation: 32 }, scene3D);
+    t.rotation.x = Math.PI / 2; t.material = neon;                  // tourné pour nous faire face
+    const v = BABYLON.MeshBuilder.CreateDisc(nom + "Verre", { radius: 0.2 * E, tessellation: 32 }, scene3D);
+    v.material = verre;
+    const n = new BABYLON.TransformNode(nom + "Noeud", scene3D); t.parent = n; v.parent = n; n.parent = lunettes;
+    return n;
+  };
+  const gauche = monture("montureG"), droite = monture("montureD");
+  const pont = BABYLON.MeshBuilder.CreateBox("pont", { width: 1, height: 0.04 * E, depth: 0.04 * E }, scene3D);
+  pont.material = neon; pont.parent = lunettes;
+  accessoires.lunettes = { noeud: lunettes, gauche, droite, pont, taille: 0 };
+
+  // « Zzz » de BD, en gelée bleu nuit, qui s'échappent de lui quand il dort : trois Z de plus en plus petits
+  const geleeZ = new BABYLON.StandardMaterial("geleeZ", scene3D);
+  geleeZ.diffuseColor = new BABYLON.Color3(0.08, 0.12, 0.5); geleeZ.emissiveColor = new BABYLON.Color3(0.14, 0.07, 0.28);
+  geleeZ.specularColor = new BABYLON.Color3(0.7, 0.55, 0.9); geleeZ.specularPower = 48;
+  const lettreZ = (nom, taille) => {
+    const n = new BABYLON.TransformNode(nom, scene3D), t = taille * E, ep = 0.16 * t;
+    for (const y of [0.4, -0.4]) {                                // barres du haut et du bas
+      const b = BABYLON.MeshBuilder.CreateBox(nom + y, { width: 0.9 * t, height: 0.2 * t, depth: ep }, scene3D);
+      b.position.y = y * t; b.material = geleeZ; b.parent = n;
+    }
+    const d = BABYLON.MeshBuilder.CreateBox(nom + "diag", { width: 0.98 * t, height: 0.2 * t, depth: ep }, scene3D);
+    d.rotation.z = Math.atan2(0.64, 0.72); d.material = geleeZ; d.parent = n;   // la diagonale
+    return n;
+  };
+  const zzz = new BABYLON.TransformNode("zzz", scene3D);
+  const lettres = [lettreZ("z1", 0.55), lettreZ("z2", 0.4), lettreZ("z3", 0.28)];
+  for (const l of lettres) l.parent = zzz;
+  accessoires.zzz = { noeud: zzz, lettres, taille: 0 };
+  zzz.setEnabled(false);
+  chapeau.setEnabled(false); lunettes.setEnabled(false);
+}
+
+// Place les accessoires selon le mode : ils apparaissent/disparaissent en grandissant doucement
+// et suivent la gelée (position et inclinaison de la surface à leur point d'attache)
+const HAUT = { v: null };                                      // la direction « vers le haut » (créée quand Babylon est prêt)
+function placerAccessoires() {
+  if (!accessoires.chapeau) return;
+  if (!HAUT.v) HAUT.v = new BABYLON.Vector3(0, 1, 0);
+  const mode = modeActuel(), libreDeForme = 1 - transfo;         // pas d'accessoire pendant une transformation
+  const lisse = 0.12;
+  const pointBab = i => new BABYLON.Vector3(posBab[i*3], posBab[i*3+1], posBab[i*3+2]);
+  const normaleBab = i => new BABYLON.Vector3(norBab[i*3], norBab[i*3+1], norBab[i*3+2]).normalize();
+
+  // Chapeau (mode travail), posé au sommet, penché comme la surface
+  const ch = accessoires.chapeau;
+  ch.taille += ((mode === "travail" ? 1 : 0) * libreDeForme - ch.taille) * lisse;
+  ch.noeud.setEnabled(ch.taille > 0.02);
+  if (ch.taille > 0.02) {
+    const p = pointBab(accroches.sommet), n = normaleBab(accroches.sommet);
+    ch.noeud.position.copyFrom(p.subtract(n.scale(4)));
+    ch.noeud.rotationQuaternion = ch.noeud.rotationQuaternion || new BABYLON.Quaternion();
+    BABYLON.Quaternion.FromUnitVectorsToRef(HAUT.v, n, ch.noeud.rotationQuaternion);
+    ch.noeud.scaling.setAll(ch.taille);
+  }
+
+  // Zzz (mode repos) : ils montent en escalier au-dessus de lui et se balancent doucement
+  const zz = accessoires.zzz;
+  zz.taille += ((mode === "repos" ? 1 : 0) * libreDeForme - zz.taille) * 0.05;
+  zz.noeud.setEnabled(zz.taille > 0.02);
+  if (zz.taille > 0.02) {
+    const s0 = pointBab(accroches.sommet);
+    zz.lettres.forEach((l, i) => {
+      const balance = Math.sin(temps * 1.2 + i * 0.9);
+      l.position.set(s0.x + 30 + i * 38, s0.y + 18 + i * 34 + balance * 5, s0.z - 10);
+      l.rotation.z = 0.12 * balance - 0.1;
+      l.scaling.setAll(zz.taille * (0.9 + 0.1 * Math.sin(temps * 2 + i)));
+    });
+  }
+
+  // Lunettes (mode concentration), posées devant les yeux
+  const lu = accessoires.lunettes;
+  lu.taille += ((mode === "concentration" ? 1 : 0) * libreDeForme - lu.taille) * lisse;
+  lu.noeud.setEnabled(lu.taille > 0.02);
+  if (lu.taille > 0.02) {
+    const pg = pointBab(accroches.oeilG), pd = pointBab(accroches.oeilD);
+    pg.z -= 7; pd.z -= 7;                                        // un peu devant la gelée (vers nous = z négatif)
+    lu.gauche.position.copyFrom(pg); lu.droite.position.copyFrom(pd);
+    lu.gauche.scaling.setAll(lu.taille); lu.droite.scaling.setAll(lu.taille);
+    // le pont relie les deux montures (bords intérieurs)
+    const milieu = pg.add(pd).scale(0.5), ecart = BABYLON.Vector3.Distance(pg, pd);
+    lu.pont.position.copyFrom(milieu); lu.pont.position.y += 0.03 * ECHELLE;
+    lu.pont.scaling.x = Math.max(1, ecart - 0.42 * ECHELLE * lu.taille);
+    lu.pont.rotation.z = Math.atan2(pd.y - pg.y, pd.x - pg.x);
+    lu.pont.scaling.y = lu.pont.scaling.z = lu.taille;
+  }
 }
 
 // Met à jour le maillage Babylon à partir des positions calculées par la physique, puis dessine
@@ -965,6 +1099,7 @@ function dessinerBabylon() {
   mailleBab.updateVerticesData(BABYLON.VertexBuffer.PositionKind, posBab);
   mailleBab.updateVerticesData(BABYLON.VertexBuffer.NormalKind, norBab);
   mailleBab.refreshBoundingInfo();
+  placerAccessoires();
   scene3D.render();
 }
 
@@ -1326,8 +1461,11 @@ function surInclinaison(ev) {
   if (!etat.gyroscope || ev.beta === null || ev.gamma === null) return;
   if (!reposInclinaison) reposInclinaison = { beta: ev.beta, gamma: ev.gamma };
   // la position de repos rattrape lentement la position actuelle
-  reposInclinaison.beta += (ev.beta - reposInclinaison.beta) * 0.01;
-  reposInclinaison.gamma += (ev.gamma - reposInclinaison.gamma) * 0.01;
+  // (lentement : environ 15 secondes pour se recentrer ; avant c'était trop rapide et l'effet s'annulait)
+  const maintenantMs = performance.now(), ecart = Math.min(0.2, (maintenantMs - (reposInclinaison.t || maintenantMs)) / 1000);
+  reposInclinaison.t = maintenantMs;
+  reposInclinaison.beta += (ev.beta - reposInclinaison.beta) * ecart / 15;
+  reposInclinaison.gamma += (ev.gamma - reposInclinaison.gamma) * ecart / 15;
   // « tanh » : l'effet grandit vite au début puis plafonne en douceur (pas d'arrêt net au maximum)
   const doux = v => GYRO_MAX * Math.tanh(v / GYRO_MAX);
   // on ne met à jour qu'une CIBLE : Puru la rejoint en douceur (voir partie 5)
@@ -1545,7 +1683,7 @@ $("discussion").addEventListener("submit", async ev => {
    et, si elle est plus récente, il se recharge tout seul.
    → À chaque modification du fichier, il suffit de changer le numéro ci-dessous.
    ========================================================= */
-const VERSION = "25";
+const VERSION = "26";
 $("version").textContent = "version " + VERSION;
 function verifierMiseAJour() {
   fetch(location.pathname + "?verif=" + Date.now(), { cache: "no-store" })
