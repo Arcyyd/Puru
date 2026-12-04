@@ -500,22 +500,25 @@ const tourner = (x, y, a) => [x * Math.cos(a) + y * Math.sin(a), -x * Math.sin(a
 // « Union douce » : colle deux formes en arrondissant le creux entre elles (k = taille de l'arrondi)
 function unionDouce(a, b, k) { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; }
 
-// LA FORME DE REPOS DE PURU : un amas de quelques bulles de gelée collées entre elles.
-// [x, y, z, rayon] de chaque bulle ; la grosse bulle du centre porte le visage.
+// LA FORME DE REPOS DE PURU : une goutte de gelée un peu bosselée et irrégulière.
+// Une grosse boule centrale (le visage) dans laquelle des bosses à moitié enfoncées
+// se fondent : la silhouette reste une goutte, mais la surface a du relief.
+// [x, y, z, rayon] de chaque bosse.
 const BULLES_AMAS = [
-  [0, -0.02, 0.06, 0.74],                     // bulle centrale (le visage)
-  [-0.46, 0.4, -0.02, 0.46],                  // en haut à gauche
-  [0.44, 0.44, -0.06, 0.43],                  // en haut à droite
-  [0.04, 0.6, -0.2, 0.4],                     // tout en haut
-  [-0.64, -0.2, -0.05, 0.4],                  // à gauche
-  [0.64, -0.16, -0.02, 0.42],                 // à droite
-  [0.02, -0.5, -0.12, 0.44]                   // dessous
+  [0, 0.02, 0.02, 0.8],                       // corps principal (le visage)
+  [-0.3, 0.52, 0.02, 0.34],                   // petite bosse en haut à gauche
+  [0.52, 0.12, 0.04, 0.37],                   // bosse sur le côté droit
+  [-0.46, -0.4, 0.06, 0.4],                   // bosse en bas à gauche (il penche un peu)
+  [0.2, -0.56, 0.02, 0.34],                   // petite bosse dessous
+  [0.08, 0.5, -0.32, 0.36],                   // bosse sur le dessus, vers l'arrière
+  [0, -0.3, -0.42, 0.44]                      // le fond, un peu affaissé
 ];
+const ARRONDI_AMAS = 0.24;                     // plus grand = bosses plus fondues dans le corps
 
 const FORMES_3D = {
   amas: (x, y, z) => {
     let d = 1e9;
-    for (const [bx, by, bz, r] of BULLES_AMAS) d = unionDouce(d, lon(x - bx, y - by, z - bz) - r, 0.16);
+    for (const [bx, by, bz, r] of BULLES_AMAS) d = unionDouce(d, lon(x - bx, y - by, z - bz) - r, ARRONDI_AMAS);
     return d;
   },
   // Une petite moto « jouet » vue de côté : deux grosses roues, un corps, un réservoir, une selle et un guidon
@@ -901,22 +904,41 @@ if (AVEC_BABYLON) {
   // Étape finale : on repeint le visage par-dessus la lumière, pour qu'il reste bien lisible
   // (sinon les reflets et la translucidité le délavent)
   mat.Fragment_Before_FragColor(`
-    // ---- VERRE LIQUIDE ----
-    float faceVue = max(dot(normalW, viewDirectionW), 0.0);
-    // profondeur : le cœur de chaque bulle est d'un bleu nuit profond, le bas est dans l'ombre
-    finalColor.rgb *= mix(0.5, 1.0, smoothstep(-0.9, 0.6, normalW.y));
-    finalColor.rgb *= mix(1.15, 0.75, pow(faceVue, 1.5));
-    // bord lumineux rose néon pâle (effet Fresnel : le verre reflète plus sur les bords)
-    float fresnel = pow(1.0 - faceVue, 2.6);
-    finalColor.rgb += vec3(1.0, 0.68, 0.93) * fresnel * 0.55;
-    // reflets nets : un blanc en haut à gauche, un rose pâle plus petit en bas à droite
-    vec3 lum1 = normalize(vec3(-0.5, 0.7, -0.55)), lum2 = normalize(vec3(0.6, -0.45, -0.6));
-    float spec1 = pow(max(dot(normalW, normalize(lum1 + viewDirectionW)), 0.0), 120.0);
-    float spec2 = pow(max(dot(normalW, normalize(lum2 + viewDirectionW)), 0.0), 70.0);
-    finalColor.rgb += vec3(1.0, 0.97, 1.0) * spec1 * 1.1 + vec3(1.0, 0.62, 0.9) * spec2 * 0.6;
-    // lumière concentrée par le verre : une lueur rose pâle au fond de chaque bulle, côté opposé à la lumière
-    float caustique = pow(max(dot(normalW, -lum1), 0.0), 3.0) * faceVue;
-    finalColor.rgb += vec3(0.95, 0.55, 0.9) * caustique * 0.22;
+    // ---- STYLE « VIEUX DESSIN ANIMÉ » ----
+    // Au lieu d'un dégradé réaliste, la lumière est découpée en aplats de couleur (comme une peinture
+    // sur celluloïd), avec des taches de matière peintes, un reflet dessiné, un contour d'encre et un grain de pellicule.
+    float daVue = max(dot(normalW, viewDirectionW), 0.0);
+    vec3 daLum = normalize(vec3(-0.5, 0.7, -0.55));
+    float daNdl = dot(normalW, daLum) * 0.5 + 0.5;                 // 0 = dos à la lumière, 1 = face à la lumière
+    // 3 aplats : ombre, milieu, lumière (bords légèrement adoucis, comme un pinceau)
+    vec3 daOmbre = vec3(0.02, 0.03, 0.15), daMilieu = vec3(0.05, 0.08, 0.36), daClair = vec3(0.14, 0.2, 0.62);
+    vec3 daCouleur = mix(daOmbre, daMilieu, smoothstep(0.36, 0.42, daNdl));
+    daCouleur = mix(daCouleur, daClair, smoothstep(0.7, 0.75, daNdl));
+    // profondeur : le creux entre les bosses et le dessous sont plus sombres
+    daCouleur *= mix(0.7, 1.0, smoothstep(-0.8, 0.3, normalW.y));
+    // TEXTURE : taches de matière peintes (plus sombres) et petites zones plus claires, figées dans la gelée
+    float daTache = bruit3(vDirP * 3.5 + 1.7);
+    daCouleur *= mix(1.0, 0.72, smoothstep(0.58, 0.64, daTache));
+    float daPoint = bruit3(vDirP * 9.0 + 4.2);
+    daCouleur *= mix(1.0, 1.18, smoothstep(0.72, 0.76, daPoint));
+    // un peu de la vraie lumière Babylon par-dessus, pour garder le côté gelée translucide
+    daCouleur = mix(daCouleur, finalColor.rgb, 0.22);
+    // lumière rose qui remonte par en dessous (rebond), et liseré rose néon pâle sur les bords
+    daCouleur += vec3(0.38, 0.12, 0.42) * smoothstep(0.1, -0.7, normalW.y) * 0.55;
+    float daBord = smoothstep(0.42, 0.3, daVue);
+    daCouleur = mix(daCouleur, vec3(0.95, 0.62, 0.9), daBord * 0.35);
+    // reflet dessiné : une forme blanche nette (pas un dégradé), et un petit reflet rose
+    float daSpec = pow(max(dot(normalW, normalize(daLum + viewDirectionW)), 0.0), 35.0);
+    daCouleur = mix(daCouleur, vec3(0.97, 0.96, 1.0), smoothstep(0.5, 0.56, daSpec));
+    vec3 daLum2 = normalize(vec3(0.6, -0.45, -0.6));
+    float daSpec2 = pow(max(dot(normalW, normalize(daLum2 + viewDirectionW)), 0.0), 50.0);
+    daCouleur = mix(daCouleur, vec3(1.0, 0.7, 0.92), smoothstep(0.5, 0.58, daSpec2) * 0.8);
+    // contour d'encre bleu très sombre sur la silhouette
+    daCouleur = mix(daCouleur, vec3(0.015, 0.01, 0.05), 1.0 - smoothstep(0.1, 0.19, daVue));
+    // grain de pellicule (très léger, il bouge à chaque image)
+    float daGrain = fract(sin(dot(gl_FragCoord.xy + uTemps * 61.0, vec2(12.9898, 78.233))) * 43758.5453);
+    daCouleur *= 0.965 + 0.07 * daGrain;
+    finalColor.rgb = daCouleur;
     // le visage reste net par-dessus
     finalColor.rgb = mix(finalColor.rgb, vec3(0.93, 0.92, 1.0), faceBlanc * 0.85);
     finalColor.rgb = mix(finalColor.rgb, vec3(0.04, 0.02, 0.1), facePupille * 0.95);
@@ -1523,7 +1545,7 @@ $("discussion").addEventListener("submit", async ev => {
    et, si elle est plus récente, il se recharge tout seul.
    → À chaque modification du fichier, il suffit de changer le numéro ci-dessous.
    ========================================================= */
-const VERSION = "23";
+const VERSION = "24";
 $("version").textContent = "version " + VERSION;
 function verifierMiseAJour() {
   fetch(location.pathname + "?verif=" + Date.now(), { cache: "no-store" })
