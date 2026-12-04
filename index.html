@@ -1046,9 +1046,11 @@ function placerAccessoires() {
   ch.noeud.setEnabled(ch.taille > 0.02);
   if (ch.taille > 0.02) {
     const p = pointBab(accroches.sommet), n = normaleBab(accroches.sommet);
-    ch.noeud.position.copyFrom(p.subtract(n.scale(4)));
+    ch.noeud.position.copyFrom(p.subtract(n.scale(16)));          // bien enfoncé sur le sommet
     ch.noeud.rotationQuaternion = ch.noeud.rotationQuaternion || new BABYLON.Quaternion();
     BABYLON.Quaternion.FromUnitVectorsToRef(HAUT.v, n, ch.noeud.rotationQuaternion);
+    // on l'incline un peu vers nous, sinon on ne verrait le plateau que par la tranche
+    ch.noeud.rotationQuaternion.multiplyInPlace(BABYLON.Quaternion.RotationAxis(BABYLON.Axis.X, -0.55));
     ch.noeud.scaling.setAll(ch.taille);
   }
 
@@ -1683,7 +1685,7 @@ $("discussion").addEventListener("submit", async ev => {
    et, si elle est plus récente, il se recharge tout seul.
    → À chaque modification du fichier, il suffit de changer le numéro ci-dessous.
    ========================================================= */
-const VERSION = "26";
+const VERSION = "27";
 $("version").textContent = "version " + VERSION;
 function verifierMiseAJour() {
   fetch(location.pathname + "?verif=" + Date.now(), { cache: "no-store" })
