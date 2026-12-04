@@ -801,7 +801,7 @@ if (AVEC_BABYLON) {
 
   // Environnement lumineux (reflets et réfraction de la gelée)
   scene3D.environmentTexture = BABYLON.CubeTexture.CreateFromPrefilteredData("https://assets.babylonjs.com/environments/environmentSpecular.env", scene3D);
-  scene3D.environmentIntensity = 0.45;
+  scene3D.environmentIntensity = 0.35;
 
   // Lumière principale (en haut à gauche, devant) : c'est elle qui fait l'ombre au sol
   const soleil = new BABYLON.DirectionalLight("soleil", new BABYLON.Vector3(0.45, -1, 0.5), scene3D);
@@ -828,13 +828,13 @@ if (AVEC_BABYLON) {
   mat.clearCoat.isEnabled = true; mat.clearCoat.intensity = 0.9; mat.clearCoat.roughness = 0.03;
   // translucidité : la lumière passe à travers les parties fines
   mat.subSurface.isTranslucencyEnabled = true;
-  mat.subSurface.translucencyIntensity = 0.55;
-  mat.subSurface.tintColor = new BABYLON.Color3(0.35, 0.3, 0.95);
+  mat.subSurface.translucencyIntensity = 0.4;
+  mat.subSurface.tintColor = new BABYLON.Color3(0.08, 0.1, 0.55);   // ce qu'on voit à travers est teinté de bleu nuit
   // réfraction : on « voit à travers » la gelée, comme dans du verre coloré
   mat.subSurface.isRefractionEnabled = true;
-  mat.subSurface.refractionIntensity = 0.55;
+  mat.subSurface.refractionIntensity = 0.3;
   mat.subSurface.indexOfRefraction = 1.33;
-  mat.subSurface.tintColorAtDistance = 0.8;
+  mat.subSurface.tintColorAtDistance = 0.35;                      // la couleur devient vite profonde dans l'épaisseur
   mat.emissiveColor = new BABYLON.Color3(0.01, 0.01, 0.04);
   mat.AddAttribute("dirP");
   mat.AddUniform("uOuv", "float");
@@ -1517,7 +1517,7 @@ $("discussion").addEventListener("submit", async ev => {
    et, si elle est plus récente, il se recharge tout seul.
    → À chaque modification du fichier, il suffit de changer le numéro ci-dessous.
    ========================================================= */
-const VERSION = "29";
+const VERSION = "30";
 $("version").textContent = "version " + VERSION;
 function verifierMiseAJour() {
   fetch(location.pathname + "?verif=" + Date.now(), { cache: "no-store" })
