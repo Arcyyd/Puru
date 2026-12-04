@@ -395,22 +395,6 @@ const SEUIL_ARRACHE = 260;       // distance de tirage (px) au-delà de laquelle
 const FORME = [1, 0.9, 0.95];    // Puru est une boule un peu aplatie (largeur, hauteur, profondeur)
 const doux = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0.4 : 1; // « Réduire les animations »
 
-// Silhouette « nuage de gelée » : quelques bosses douces (vers le haut et les côtés)
-// et un dessous un peu tassé, pour qu'il ne soit plus une boule parfaite.
-// Chaque bosse : une direction et une hauteur. Le visage (devant, au centre) reste bien lisse.
-const BOSSES = [
-  [0, 1, 0.15, 0.10], [-0.62, 0.72, 0.2, 0.09], [0.66, 0.62, 0.1, 0.08],
-  [-1, 0.05, -0.1, 0.06], [1, -0.08, 0.05, 0.07], [0.1, 0.55, -0.85, 0.08], [-0.35, -0.2, -0.9, 0.05]
-].map(([x, y, z, h]) => { const l = Math.hypot(x, y, z); return [x / l, y / l, z / l, h]; });
-const relief = new Float32Array(N);
-for (let i = 0; i < N; i++) {
-  const dx = dir[i*3], dy = dir[i*3+1], dz = dir[i*3+2];
-  let r = 0;
-  for (const [bx, by, bz, h] of BOSSES) r += h * Math.exp(-(1 - (dx * bx + dy * by + dz * bz)) * 9);
-  if (dy < 0) r -= 0.07 * dy * dy;                   // dessous tassé (il « repose » dans l'eau)
-  relief[i] = r;
-}
-
 // Le centre de Puru, en pixels dans la scène : il flotte, et suit un peu le doigt
 const repos = { x: 140, y: 140 }, centre = { x: 140, y: 140 };
 const tirCentre = { x: 0, y: 0, vx: 0, vy: 0 };
@@ -513,7 +497,27 @@ function epaissir(d2, z, e, r) {
 // Tourne un point (x, y) d'un angle a
 const tourner = (x, y, a) => [x * Math.cos(a) + y * Math.sin(a), -x * Math.sin(a) + y * Math.cos(a)];
 
+// « Union douce » : colle deux formes en arrondissant le creux entre elles (k = taille de l'arrondi)
+function unionDouce(a, b, k) { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; }
+
+// LA FORME DE REPOS DE PURU : un amas de quelques bulles de gelée collées entre elles.
+// [x, y, z, rayon] de chaque bulle ; la grosse bulle du centre porte le visage.
+const BULLES_AMAS = [
+  [0, -0.02, 0.06, 0.74],                     // bulle centrale (le visage)
+  [-0.46, 0.4, -0.02, 0.46],                  // en haut à gauche
+  [0.44, 0.44, -0.06, 0.43],                  // en haut à droite
+  [0.04, 0.6, -0.2, 0.4],                     // tout en haut
+  [-0.64, -0.2, -0.05, 0.4],                  // à gauche
+  [0.64, -0.16, -0.02, 0.42],                 // à droite
+  [0.02, -0.5, -0.12, 0.44]                   // dessous
+];
+
 const FORMES_3D = {
+  amas: (x, y, z) => {
+    let d = 1e9;
+    for (const [bx, by, bz, r] of BULLES_AMAS) d = unionDouce(d, lon(x - bx, y - by, z - bz) - r, 0.16);
+    return d;
+  },
   // Une petite moto « jouet » vue de côté : deux grosses roues, un corps, un réservoir, une selle et un guidon
   // (tout est assez épais, pour que la gelée ait assez de matière pour dessiner chaque partie)
   moto: (x, y, z) => Math.min(
@@ -807,7 +811,7 @@ if (AVEC_BABYLON) {
 
   // Environnement lumineux pour les reflets
   scene3D.environmentTexture = BABYLON.CubeTexture.CreateFromPrefilteredData("https://assets.babylonjs.com/environments/environmentSpecular.env", scene3D);
-  scene3D.environmentIntensity = 0.32;
+  scene3D.environmentIntensity = 0.28;
 
   // Lumières : une blanche en haut à gauche, une rose qui vient d'en dessous
   const lumiere = new BABYLON.DirectionalLight("haut", new BABYLON.Vector3(0.5, -0.7, 0.55), scene3D);
@@ -829,12 +833,12 @@ if (AVEC_BABYLON) {
 
   // Le matériau : physique (PBR), avec le visage peint ajouté dans son calcul de couleur
   const mat = new BABYLON.PBRCustomMaterial("gelee", scene3D);
-  mat.albedoColor = new BABYLON.Color3(0.04, 0.07, 0.42);      // bleu nuit profond
-  mat.metallic = 0; mat.roughness = 0.18;
+  mat.albedoColor = new BABYLON.Color3(0.015, 0.03, 0.22);     // bleu nuit profond
+  mat.metallic = 0; mat.roughness = 0.06;                        // surface lisse comme du verre
   mat.clearCoat.isEnabled = true; mat.clearCoat.intensity = 1; mat.clearCoat.roughness = 0.04;
   mat.subSurface.isTranslucencyEnabled = true;                  // la lumière traverse la gelée
-  mat.subSurface.translucencyIntensity = 0.3;
-  mat.subSurface.tintColor = new BABYLON.Color3(0.55, 0.3, 0.95);
+  mat.subSurface.translucencyIntensity = 0.25;
+  mat.subSurface.tintColor = new BABYLON.Color3(0.4, 0.3, 0.9);
   mat.emissiveColor = new BABYLON.Color3(0.015, 0.015, 0.06);  // une très légère lueur propre
   mat.backFaceCulling = false;
   mat.AddAttribute("dirP");
@@ -867,7 +871,7 @@ if (AVEC_BABYLON) {
     {
       // La matière : zones un peu plus denses ou plus claires, et de minuscules bulles prises dans la gelée
       float densite = bruit3(vDirP * 3.0) * 0.6 + bruit3(vDirP * 7.0) * 0.4;
-      surfaceAlbedo *= mix(0.75, 1.25, densite);
+      surfaceAlbedo *= mix(0.9, 1.1, densite);
       vec3 cellule = vDirP * 9.0;
       float bulle = hash3(floor(cellule));
       float dBulle = length(fract(cellule) - 0.5);
@@ -897,24 +901,23 @@ if (AVEC_BABYLON) {
   // Étape finale : on repeint le visage par-dessus la lumière, pour qu'il reste bien lisible
   // (sinon les reflets et la translucidité le délavent)
   mat.Fragment_Before_FragColor(`
-    // BRUME : des volutes laiteuses qui dérivent lentement à l'intérieur (aspect « nuage » dans la gelée)
-    vec3 pBrume = vDirP * 2.2 + vec3(uTemps * 0.04, uTemps * 0.025, -uTemps * 0.03);
-    float brume = bruit3(pBrume) * 0.65 + bruit3(pBrume * 2.3) * 0.35;
-    float voile = smoothstep(0.42, 0.78, brume);
-    finalColor.rgb = mix(finalColor.rgb, vec3(0.42, 0.46, 0.92), voile * 0.32 * (1.0 - faceBlanc) * (1.0 - facePupille));
-    // VOLUME : le bas de la gelée est dans l'ombre, le haut reçoit la lumière
-    float hautBas = smoothstep(-0.9, 0.7, normalW.y);
-    finalColor.rgb *= mix(0.45, 1.05, hautBas);
-    // le centre paraît plus épais (plus sombre), les bords plus fins (plus clairs) : effet de profondeur
+    // ---- VERRE LIQUIDE ----
     float faceVue = max(dot(normalW, viewDirectionW), 0.0);
-    finalColor.rgb *= mix(1.1, 0.8, pow(faceVue, 2.0));
-    // reflet blanc bien net en haut à gauche, comme sur une surface mouillée
-    vec3 versLumiere = normalize(vec3(-0.5, 0.7, -0.55));
-    float refletNet = pow(max(dot(normalW, normalize(versLumiere + viewDirectionW)), 0.0), 90.0);
-    finalColor.rgb += vec3(1.0, 0.95, 1.0) * refletNet * 0.9;
-    // liseré rose néon discret, plus fort quand la surface est vue de profil
-    float bordRose = pow(1.0 - max(dot(normalW, viewDirectionW), 0.0), 3.0);
-    finalColor.rgb += vec3(1.0, 0.31, 0.85) * bordRose * 0.35;
+    // profondeur : le cœur de chaque bulle est d'un bleu nuit profond, le bas est dans l'ombre
+    finalColor.rgb *= mix(0.5, 1.0, smoothstep(-0.9, 0.6, normalW.y));
+    finalColor.rgb *= mix(1.15, 0.75, pow(faceVue, 1.5));
+    // bord lumineux rose néon pâle (effet Fresnel : le verre reflète plus sur les bords)
+    float fresnel = pow(1.0 - faceVue, 2.6);
+    finalColor.rgb += vec3(1.0, 0.68, 0.93) * fresnel * 0.55;
+    // reflets nets : un blanc en haut à gauche, un rose pâle plus petit en bas à droite
+    vec3 lum1 = normalize(vec3(-0.5, 0.7, -0.55)), lum2 = normalize(vec3(0.6, -0.45, -0.6));
+    float spec1 = pow(max(dot(normalW, normalize(lum1 + viewDirectionW)), 0.0), 120.0);
+    float spec2 = pow(max(dot(normalW, normalize(lum2 + viewDirectionW)), 0.0), 70.0);
+    finalColor.rgb += vec3(1.0, 0.97, 1.0) * spec1 * 1.1 + vec3(1.0, 0.62, 0.9) * spec2 * 0.6;
+    // lumière concentrée par le verre : une lueur rose pâle au fond de chaque bulle, côté opposé à la lumière
+    float caustique = pow(max(dot(normalW, -lum1), 0.0), 3.0) * faceVue;
+    finalColor.rgb += vec3(0.95, 0.55, 0.9) * caustique * 0.22;
+    // le visage reste net par-dessus
     finalColor.rgb = mix(finalColor.rgb, vec3(0.93, 0.92, 1.0), faceBlanc * 0.85);
     finalColor.rgb = mix(finalColor.rgb, vec3(0.04, 0.02, 0.1), facePupille * 0.95);
   `);
@@ -1116,13 +1119,14 @@ function boucle(maintenant) {
   // Position finale de chaque point : sa place de repos (qui ondule doucement) + son décalage.
   // Pendant une transformation, la place de repos glisse de la boule vers la forme choisie.
   avancerTransformation(dt);
+  const amas = placesDansForme("amas");
   const places = formeActuelle ? placesDansForme(formeActuelle) : null, t = places ? transfo : 0;
   for (let i = 0; i < N; i++) {
     const k = i * 3, x = dir[k], y = dir[k+1], z = dir[k+2];
-    // ondulation + bosses du « nuage » (qui respirent très lentement)
-    const ondule = 1 + (0.03 * Math.sin(3 * x + 2 * z + 1.7 * temps) + 0.022 * Math.sin(2.5 * y - 1.5 * x - 1.1 * temps)) * doux * (1 - 0.6 * t)
-                     + relief[i] * (1 + 0.15 * Math.sin(temps * 0.8 + i * 0.01)) * (1 - t);
-    let bx = x * FORME[0], by = y * FORME[1], bz = z * FORME[2];
+    // ondulation douce de la gelée
+    const ondule = 1 + (0.025 * Math.sin(3 * x + 2 * z + 1.7 * temps) + 0.018 * Math.sin(2.5 * y - 1.5 * x - 1.1 * temps)) * doux * (1 - 0.6 * t);
+    // place de repos : sur l'amas de bulles (calculé une seule fois, puis gardé en mémoire)
+    let bx = amas[k], by = amas[k+1], bz = amas[k+2];
     if (t > 0) { bx += (places[k] - bx) * t; by += (places[k+1] - by) * t; bz += (places[k+2] - bz) * t; }
     pos[k]   = bx * ondule + dec[k];
     pos[k+1] = by * ondule + dec[k+1];
@@ -1519,7 +1523,7 @@ $("discussion").addEventListener("submit", async ev => {
    et, si elle est plus récente, il se recharge tout seul.
    → À chaque modification du fichier, il suffit de changer le numéro ci-dessous.
    ========================================================= */
-const VERSION = "22";
+const VERSION = "23";
 $("version").textContent = "version " + VERSION;
 function verifierMiseAJour() {
   fetch(location.pathname + "?verif=" + Date.now(), { cache: "no-store" })
