@@ -908,7 +908,7 @@ if (AVEC_BABYLON) {
     // Au lieu d'un dégradé réaliste, la lumière est découpée en aplats de couleur (comme une peinture
     // sur celluloïd), avec des taches de matière peintes, un reflet dessiné, un contour d'encre et un grain de pellicule.
     float daVue = max(dot(normalW, viewDirectionW), 0.0);
-    vec3 daLum = normalize(vec3(-0.5, 0.7, -0.55));
+    vec3 daLum = normalize(vec3(-0.75, 0.85, -0.2));             // lumière rasante en haut à gauche : le reflet tombe sur le bord, loin des yeux
     float daNdl = dot(normalW, daLum) * 0.5 + 0.5;                 // 0 = dos à la lumière, 1 = face à la lumière
     // 3 aplats : ombre, milieu, lumière (bords légèrement adoucis, comme un pinceau)
     vec3 daOmbre = vec3(0.02, 0.03, 0.15), daMilieu = vec3(0.05, 0.08, 0.36), daClair = vec3(0.14, 0.2, 0.62);
@@ -928,7 +928,7 @@ if (AVEC_BABYLON) {
     float daBord = smoothstep(0.42, 0.3, daVue);
     daCouleur = mix(daCouleur, vec3(0.95, 0.62, 0.9), daBord * 0.35);
     // reflet dessiné : une forme blanche nette (pas un dégradé), et un petit reflet rose
-    float daSpec = pow(max(dot(normalW, normalize(daLum + viewDirectionW)), 0.0), 35.0);
+    float daSpec = pow(max(dot(normalW, normalize(daLum + viewDirectionW)), 0.0), 55.0);
     daCouleur = mix(daCouleur, vec3(0.97, 0.96, 1.0), smoothstep(0.5, 0.56, daSpec));
     vec3 daLum2 = normalize(vec3(0.6, -0.45, -0.6));
     float daSpec2 = pow(max(dot(normalW, normalize(daLum2 + viewDirectionW)), 0.0), 50.0);
@@ -1545,7 +1545,7 @@ $("discussion").addEventListener("submit", async ev => {
    et, si elle est plus récente, il se recharge tout seul.
    → À chaque modification du fichier, il suffit de changer le numéro ci-dessous.
    ========================================================= */
-const VERSION = "24";
+const VERSION = "25";
 $("version").textContent = "version " + VERSION;
 function verifierMiseAJour() {
   fetch(location.pathname + "?verif=" + Date.now(), { cache: "no-store" })
