@@ -779,13 +779,13 @@ if (!gl && !AVEC_BABYLON) {
 /* =========================================================
    6 bis. LE RENDU 3D (Babylon.js)
    Un vrai rendu 3D : une caméra en perspective (ce qui est devant paraît plus proche),
-   une lumière qui projette une vraie ombre sur un sol invisible, et un matériau
+   des lumières réalistes, et un matériau
    physique de gelée (réfraction, translucidité, vernis brillant, reflets de l'environnement).
    La physique de gelée ne change pas : on convertit simplement ses positions en 3D.
    Réglage de la caméra : sur le plan du centre de Puru, 1 unité 3D = ECHELLE pixels,
    pour que le doigt tombe exactement là où on voit Puru.
    ========================================================= */
-let scene3D = null, mailleBab = null, posBab = null, norBab = null, solY = 0;
+let scene3D = null, mailleBab = null, posBab = null, norBab = null;
 if (AVEC_BABYLON) {
   const moteur = new BABYLON.Engine(toile, true, { alpha: true, premultipliedAlpha: false, stencil: true });
   moteur.setHardwareScalingLevel(1 / DPR);                      // netteté sur les écrans Retina
@@ -904,20 +904,8 @@ if (AVEC_BABYLON) {
   });
   mailleBab.material = mat;
 
-  // Un sol invisible qui ne montre que l'ombre de Puru (une vraie ombre, qui suit ses formes)
-  solY = -(repos.y + DECALAGE.y + 118 - 400) / ECHELLE;
-  const sol = BABYLON.MeshBuilder.CreateGround("sol", { width: 12, height: 12 }, scene3D);
-  sol.position.y = solY;
-  const matSol = new BABYLON.ShadowOnlyMaterial("ombreSeule", scene3D);
-  matSol.shadowColor = new BABYLON.Color3(0.25, 0.05, 0.3);      // ombre teintée de rose, comme le reste de l'ambiance
-  matSol.alpha = 0.55;
-  sol.material = matSol;
-  sol.receiveShadows = true;
-  const ombres = new BABYLON.ShadowGenerator(1024, soleil);
-  ombres.useBlurExponentialShadowMap = true; ombres.blurKernel = 24; ombres.depthScale = 30;
-  ombres.addShadowCaster(mailleBab);
-  matSol.activeLight = soleil;
-  $("ombre").style.display = "none";                            // l'ombre dessinée « à la main » n'est plus utile
+  // (l'ombre au sol reste l'ombre douce de la page : la caméra est à hauteur de Puru,
+  //  un vrai sol 3D serait vu par la tranche et son ombre ne serait qu'un trait)
 }
 
 // Convertit les positions de la physique en vraies positions 3D, puis dessine
@@ -1517,7 +1505,7 @@ $("discussion").addEventListener("submit", async ev => {
    et, si elle est plus récente, il se recharge tout seul.
    → À chaque modification du fichier, il suffit de changer le numéro ci-dessous.
    ========================================================= */
-const VERSION = "30";
+const VERSION = "31";
 $("version").textContent = "version " + VERSION;
 function verifierMiseAJour() {
   fetch(location.pathname + "?verif=" + Date.now(), { cache: "no-store" })
