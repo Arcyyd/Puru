@@ -11,6 +11,16 @@
 <!-- Police arrondie, « gélatineuse », qui va bien avec Puru -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&display=swap" rel="stylesheet">
+<!-- Moteur 3D Babylon.js (rendu réaliste : reflets, translucidité) : chargé SEULEMENT si tu l'as choisi
+     dans les réglages (« Rendu 3D »). Sinon Puru garde son rendu « fait main », plus léger. -->
+<script>
+  try {
+    if (JSON.parse(localStorage.getItem("puru-v0") || "{}").rendu === "babylon") {
+      document.write('<script src="https://cdn.babylonjs.com/babylon.js"><\/script>');
+      document.write('<script src="https://cdn.babylonjs.com/materialsLibrary/babylonjs.materials.min.js"><\/script>');
+    }
+  } catch (e) {}
+</script>
 <style>
 /* VOICE : tendre et un peu drôle, une petite créature qui vit dans ton téléphone
    IDEA : un aquarium de nuit où flotte Puru
@@ -43,7 +53,7 @@ h1{margin:0;font-size:32px;font-weight:600;line-height:1.05;letter-spacing:.5px}
 .scene.tient{cursor:grabbing}
 /* Le dessin 3D : une toile plus grande que la scène, pour qu'on puisse l'étirer loin sans qu'il soit coupé */
 #toile{position:absolute;left:-200px;top:-250px;width:680px;height:800px;pointer-events:none;
-  filter:drop-shadow(0 0 14px rgba(255,79,216,.18))}
+  filter:drop-shadow(0 0 16px rgba(255,79,216,.22))}
 /* Ombre lointaine au sol */
 .ombre{position:absolute;left:75px;bottom:4px;width:130px;height:18px;border-radius:50%;background:rgba(255,79,216,.22);filter:blur(8px);will-change:transform,opacity}
 .erreur{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--doux);font-size:15px}
@@ -244,6 +254,14 @@ header{width:100%;max-width:420px}
     <p class="aide" style="margin-top:10px">Objectif de la session (facultatif)</p>
     <input id="sessObjectif" type="text" maxlength="200" placeholder="Ex. : finir le dossier de candidature">
 
+    <h3>Rendu 3D</h3>
+    <p class="aide">« Babylon » donne des reflets et une gelée plus réaliste, mais charge quelques Mo et chauffe un peu plus le téléphone. Puru redémarre pour changer.</p>
+    <div class="jours" id="choixRendu">
+      <button type="button" data-rendu="classique" style="width:auto;padding:0 14px;border-radius:20px">Classique</button>
+      <button type="button" data-rendu="babylon" style="width:auto;padding:0 14px;border-radius:20px">Babylon</button>
+    </div>
+    <p class="aide" id="etatRendu" style="margin-top:6px"></p>
+
     <h3>Consommation</h3>
     <p class="aide">Estimation à partir des chiffres renvoyés par Cloudflare. Le quota gratuit (10 000 neurones) se remet à zéro chaque nuit vers 1 h.</p>
     <div class="conso">
@@ -286,7 +304,8 @@ const CLE = "puru-v0";
 // blops : morceaux perdus — profil : qui tu es — perso : ajouts à sa personnalité — souvenirs : ce qu'il retient
 let etat = {
   blops: 0, profil: "", perso: "", souvenirs: [], conso: { jour: "", echanges: 0, neurones: 0, dernier: null },
-  modeChoisi: "auto",                                          // "auto" ou un mode imposé à la main
+  modeChoisi: "auto",
+  rendu: "classique",                                          // "classique" (fait main) ou "babylon"                                          // "auto" ou un mode imposé à la main
   horaires: { reposDebut: "23:00", reposFin: "07:00", travailDebut: "09:00", travailFin: "18:00", jours: [1, 2, 3, 4, 5] },
   taches: [],                                                  // [{ texte, fait }]
   session: { travail: 25, pause: 5, cycles: 4, objectif: "" }, // réglages de la session de concentration
@@ -301,6 +320,7 @@ try {
     etat.souvenirs = Array.isArray(lu.souvenirs) ? lu.souvenirs.filter(x => typeof x === "string") : [];
     if (lu.conso && typeof lu.conso === "object") etat.conso = Object.assign(etat.conso, lu.conso);
     if (["auto", "libre", "repos", "travail", "concentration"].includes(lu.modeChoisi)) etat.modeChoisi = lu.modeChoisi;
+    if (lu.rendu === "babylon") etat.rendu = "babylon";
     if (lu.horaires && typeof lu.horaires === "object") etat.horaires = Object.assign(etat.horaires, lu.horaires);
     if (Array.isArray(lu.taches)) etat.taches = lu.taches.filter(t => t && typeof t.texte === "string").map(t => ({ texte: t.texte, fait: !!t.fait }));
     if (lu.session && typeof lu.session === "object") etat.session = Object.assign(etat.session, lu.session);
@@ -617,14 +637,16 @@ const toile = $("toile");
 const DPR = Math.min(2, window.devicePixelRatio || 1);
 toile.width = 680 * DPR; toile.height = 800 * DPR;
 const DECALAGE = { x: 200, y: 250 };                            // position de la scène dans la toile
-const gl = toile.getContext("webgl", { alpha: true, antialias: true, premultipliedAlpha: false });
+// Si Babylon a bien été chargé, c'est lui qui dessine ; sinon on garde l'ancien dessin « fait main »
+const AVEC_BABYLON = typeof BABYLON !== "undefined" && !!BABYLON.PBRCustomMaterial;
+const gl = AVEC_BABYLON ? null : toile.getContext("webgl", { alpha: true, antialias: true, premultipliedAlpha: false });
 
 const pos = new Float32Array(N * 3), nor = new Float32Array(N * 3);
 const indices = new Uint16Array(F * 3);
 sphere.faces.forEach((f, i) => indices.set(f, i * 3));
 
 let bufPos, bufNor, uCentre, uEchelle, uTaille, uOuv, uDort, nbIndices = F * 3;
-if (!gl) {
+if (!gl && !AVEC_BABYLON) {
   const m = document.createElement("div"); m.className = "erreur";
   m.textContent = "Ton téléphone n'arrive pas à afficher Puru en 3D.";
   $("scene").appendChild(m);
@@ -742,6 +764,128 @@ if (!gl) {
   gl.enable(gl.DEPTH_TEST);
   gl.enable(gl.CULL_FACE);                                      // on ne dessine que les faces tournées vers nous
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+}
+
+/* =========================================================
+   6 bis. LE RENDU BABYLON.JS
+   Babylon dessine la même gelée (mêmes points, même physique),
+   mais avec un vrai matériau physique :
+   - reflets d'un environnement lumineux (comme une bille de verre mouillée)
+   - vernis brillant par-dessus (« clear coat »)
+   - translucidité : la lumière rose traverse la gelée par en dessous
+   Le visage est toujours peint sur la surface, avec le même code qu'avant,
+   glissé dans le matériau de Babylon.
+   Pour simplifier, on travaille en pixels : la caméra « orthographique » montre
+   la toile telle quelle, et on place nous-mêmes chaque point à l'écran.
+   ========================================================= */
+let scene3D = null, mailleBab = null, posBab = null, norBab = null;
+if (AVEC_BABYLON) {
+  const moteur = new BABYLON.Engine(toile, true, { alpha: true, premultipliedAlpha: false, preserveDrawingBuffer: false, stencil: false });
+  moteur.setHardwareScalingLevel(1 / DPR);                      // netteté sur les écrans Retina
+  scene3D = new BABYLON.Scene(moteur);
+  scene3D.clearColor = new BABYLON.Color4(0, 0, 0, 0);          // fond transparent : on voit le décor de la page
+
+  // Caméra : regarde la toile de face, 1 unité = 1 pixel
+  const cam = new BABYLON.FreeCamera("cam", new BABYLON.Vector3(0, 0, -1000), scene3D);
+  cam.setTarget(BABYLON.Vector3.Zero());
+  cam.mode = BABYLON.Camera.ORTHOGRAPHIC_CAMERA;
+  cam.orthoLeft = -340; cam.orthoRight = 340; cam.orthoTop = 400; cam.orthoBottom = -400;
+  cam.minZ = 1; cam.maxZ = 3000;
+
+  // Environnement lumineux pour les reflets
+  scene3D.environmentTexture = BABYLON.CubeTexture.CreateFromPrefilteredData("https://assets.babylonjs.com/environments/environmentSpecular.env", scene3D);
+  scene3D.environmentIntensity = 0.9;
+
+  // Lumières : une blanche en haut à gauche, une rose qui vient d'en dessous
+  const lumiere = new BABYLON.DirectionalLight("haut", new BABYLON.Vector3(0.5, -0.7, 0.55), scene3D);
+  lumiere.intensity = 2.2;
+  const rose = new BABYLON.DirectionalLight("rose", new BABYLON.Vector3(-0.2, 1, 0.3), scene3D);
+  rose.diffuse = new BABYLON.Color3(1, 0.3, 0.85); rose.specular = new BABYLON.Color3(1, 0.4, 0.9);
+  rose.intensity = 1.6;
+
+  // Le maillage de Puru : mêmes triangles que la sphère, positions mises à jour à chaque image
+  mailleBab = new BABYLON.Mesh("puru", scene3D);
+  posBab = new Float32Array(N * 3); norBab = new Float32Array(N * 3);
+  const vd = new BABYLON.VertexData();
+  vd.positions = posBab; vd.normals = norBab; vd.indices = Array.from(indices);
+  vd.applyToMesh(mailleBab, true);
+  // « adresse » de chaque point sur la boule (pour y peindre le visage), dans le repère de Babylon
+  const dirBab = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) { dirBab[i*3] = dir[i*3]; dirBab[i*3+1] = dir[i*3+1]; dirBab[i*3+2] = dir[i*3+2]; }
+  mailleBab.setVerticesData("dirP", dirBab, false, 3);
+
+  // Le matériau : physique (PBR), avec le visage peint ajouté dans son calcul de couleur
+  const mat = new BABYLON.PBRCustomMaterial("gelee", scene3D);
+  mat.albedoColor = new BABYLON.Color3(0.13, 0.16, 0.55);      // bleu nuit
+  mat.metallic = 0; mat.roughness = 0.18;
+  mat.clearCoat.isEnabled = true; mat.clearCoat.intensity = 1; mat.clearCoat.roughness = 0.04;
+  mat.subSurface.isTranslucencyEnabled = true;                  // la lumière traverse la gelée
+  mat.subSurface.translucencyIntensity = 0.9;
+  mat.subSurface.tintColor = new BABYLON.Color3(1, 0.35, 0.85);
+  mat.emissiveColor = new BABYLON.Color3(0.04, 0.03, 0.12);    // une très légère lueur propre
+  mat.backFaceCulling = false;
+  mat.AddAttribute("dirP");
+  mat.AddUniform("uOuv", "float");
+  mat.AddUniform("uDort", "float");
+  mat.Vertex_Definitions("varying vec3 vDirP;");
+  mat.Vertex_MainEnd("vDirP = dirP;");
+  mat.Fragment_Definitions(`
+    varying vec3 vDirP;
+    float arcV(vec2 p, vec2 c, float r, float demi, float ep) {
+      vec2 q = p - c; float a = atan(q.x, -q.y);
+      if (abs(a) < demi) return abs(length(q) - r) - ep;
+      vec2 bout = c + r * vec2(sin(demi) * sign(q.x), -cos(demi));
+      return length(p - bout) - ep;
+    }
+    float ellipseV(vec2 p, vec2 c, vec2 r) { return (length((p - c) / r) - 1.0) * min(r.x, r.y); }
+    float pleinV(float d) { return 1.0 - smoothstep(-0.012, 0.012, d); }
+  `);
+  // Même dessin du visage que dans la version « fait main » (yeux, pupilles, bouche, yeux fermés)
+  mat.Fragment_Custom_Albedo(`
+    {
+      vec2 uv = vDirP.xy;
+      float devant = smoothstep(0.0, 0.15, vDirP.z);
+      float o = uOuv;
+      vec2 rOeil = vec2(0.135, 0.17 + 0.035 * o);
+      vec2 rPup = vec2(0.06 - 0.018 * o, 0.074 - 0.03 * o);
+      float blanc = 0.0, pupille = 0.0, ferme = 0.0;
+      for (int i = 0; i < 2; i++) {
+        float cote = i == 0 ? -1.0 : 1.0;
+        vec2 c = vec2(0.3 * cote, 0.15);
+        blanc = max(blanc, pleinV(ellipseV(uv, c, rOeil)));
+        pupille = max(pupille, pleinV(ellipseV(uv, c + vec2(0.016, -0.014), rPup)));
+        ferme = max(ferme, pleinV(arcV(uv, vec2(0.3 * cote, 0.2), 0.11, 1.1, 0.017)));
+      }
+      blanc = mix(blanc, ferme, uDort);
+      pupille *= 1.0 - uDort;
+      float bouche = pleinV(arcV(uv, vec2(0.0, mix(0.03, -0.17, o)), mix(0.19, 0.055, o), mix(0.55, 3.1416, o), 0.021));
+      surfaceAlbedo = mix(surfaceAlbedo, vec3(0.95, 0.94, 1.0), max(blanc, bouche) * devant);
+      surfaceAlbedo = mix(surfaceAlbedo, vec3(0.03, 0.015, 0.07), pupille * devant);
+    }
+  `);
+  mat.onBindObservable.add(() => {
+    const e = mat.getEffect();
+    if (e) { e.setFloat("uOuv", ouverture); e.setFloat("uDort", sommeil); }
+  });
+  mailleBab.material = mat;
+}
+
+// Met à jour le maillage Babylon à partir des positions calculées par la physique, puis dessine
+function dessinerBabylon() {
+  calculerNormales();
+  for (let i = 0; i < N; i++) {
+    const k = i * 3, persp = 6 / (6 - pos[k+2]);
+    // position à l'écran (en pixels dans la toile) → repère de Babylon (centre de la toile, y vers le haut)
+    posBab[k]   = centre.x + DECALAGE.x + pos[k] * ECHELLE * persp - 340;
+    posBab[k+1] = 400 - (centre.y + DECALAGE.y - pos[k+1] * ECHELLE * persp);
+    posBab[k+2] = -pos[k+2] * ECHELLE;                          // chez Babylon, « vers nous » = z négatif
+    const nx = nor[k], ny = nor[k+1], nz = nor[k+2], l = Math.hypot(nx, ny, nz) || 1;
+    norBab[k] = nx / l; norBab[k+1] = ny / l; norBab[k+2] = -nz / l;
+  }
+  mailleBab.updateVerticesData(BABYLON.VertexBuffer.PositionKind, posBab);
+  mailleBab.updateVerticesData(BABYLON.VertexBuffer.NormalKind, norBab);
+  mailleBab.refreshBoundingInfo();
+  scene3D.render();
 }
 
 // Recalcule l'orientation de la surface (normales) à partir des triangles
@@ -939,6 +1083,7 @@ function boucle(maintenant) {
   const cibleOuv = prise ? Math.min(1, Math.max(0, (Math.hypot(prise.dx, prise.dy) - 15) / 110)) : (dortMaintenant ? 0.3 : 0);
   ouverture += (cibleOuv - ouverture) * (1 - Math.exp(-dt * 7));
 
+  if (AVEC_BABYLON) dessinerBabylon();
   if (gl) {
     calculerNormales();
     gl.uniform1f(uOuv, ouverture);
@@ -1166,13 +1311,26 @@ function afficherJours() {
   }
 }
 
+// --- Rendu 3D : changer de moteur demande de recharger Puru ---
+function afficherRendu() {
+  for (const b of document.querySelectorAll("#choixRendu button")) b.setAttribute("aria-pressed", String(b.dataset.rendu === etat.rendu));
+  $("etatRendu").textContent = etat.rendu === "babylon" && !AVEC_BABYLON
+    ? "Babylon n'a pas pu se charger (connexion ?) : Puru utilise le rendu classique en attendant."
+    : (AVEC_BABYLON ? "Rendu actuel : Babylon." : "Rendu actuel : classique.");
+}
+for (const b of document.querySelectorAll("#choixRendu button")) b.addEventListener("click", () => {
+  if (b.dataset.rendu === etat.rendu) return;
+  etat.rendu = b.dataset.rendu; sauver();
+  location.reload();                                            // on redémarre Puru avec le nouveau rendu
+});
+
 function ouvrirReglages() {
   brouillon = { souvenirs: etat.souvenirs.slice(), taches: etat.taches.map(t => ({ ...t })), jours: etat.horaires.jours.slice() };
   $("reposDebut").value = etat.horaires.reposDebut; $("reposFin").value = etat.horaires.reposFin;
   $("travailDebut").value = etat.horaires.travailDebut; $("travailFin").value = etat.horaires.travailFin;
   $("sessTravail").value = etat.session.travail; $("sessPause").value = etat.session.pause; $("sessCycles").value = etat.session.cycles;
   $("sessObjectif").value = etat.session.objectif;
-  afficherTaches(); afficherJours();
+  afficherTaches(); afficherJours(); afficherRendu();
   $("champProfil").value = etat.profil;
   $("champPerso").value = etat.perso;
   $("nouveauSouvenir").value = "";
@@ -1276,7 +1434,7 @@ $("discussion").addEventListener("submit", async ev => {
    et, si elle est plus récente, il se recharge tout seul.
    → À chaque modification du fichier, il suffit de changer le numéro ci-dessous.
    ========================================================= */
-const VERSION = "15";
+const VERSION = "16";
 $("version").textContent = "version " + VERSION;
 function verifierMiseAJour() {
   fetch(location.pathname + "?verif=" + Date.now(), { cache: "no-store" })
