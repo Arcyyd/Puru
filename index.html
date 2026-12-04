@@ -11,16 +11,10 @@
 <!-- Police arrondie, « gélatineuse », qui va bien avec Puru -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&display=swap" rel="stylesheet">
-<!-- Moteur 3D Babylon.js (rendu réaliste : reflets, translucidité) : chargé SEULEMENT si tu l'as choisi
-     dans les réglages (« Rendu 3D »). Sinon Puru garde son rendu « fait main », plus léger. -->
-<script>
-  try {
-    if (JSON.parse(localStorage.getItem("puru-v0") || "{}").rendu === "babylon") {
-      document.write('<script src="https://cdn.babylonjs.com/babylon.js"><\/script>');
-      document.write('<script src="https://cdn.babylonjs.com/materialsLibrary/babylonjs.materials.min.js"><\/script>');
-    }
-  } catch (e) {}
-</script>
+<!-- Moteur 3D Babylon.js, intégré à l'appli (dossier lib/ du dépôt) : reflets, translucidité.
+     Si jamais il ne se charge pas, Puru utilise automatiquement son rendu « fait main ». -->
+<script src="lib/babylon.js"></script>
+<script src="lib/babylonjs.materials.min.js"></script>
 <style>
 /* VOICE : tendre et un peu drôle, une petite créature qui vit dans ton téléphone
    IDEA : un aquarium de nuit où flotte Puru
@@ -254,14 +248,6 @@ header{width:100%;max-width:420px}
     <p class="aide" style="margin-top:10px">Objectif de la session (facultatif)</p>
     <input id="sessObjectif" type="text" maxlength="200" placeholder="Ex. : finir le dossier de candidature">
 
-    <h3>Rendu 3D</h3>
-    <p class="aide">« Babylon » donne des reflets et une gelée plus réaliste, mais charge quelques Mo et chauffe un peu plus le téléphone. Puru redémarre pour changer.</p>
-    <div class="jours" id="choixRendu">
-      <button type="button" data-rendu="classique" style="width:auto;padding:0 14px;border-radius:20px">Classique</button>
-      <button type="button" data-rendu="babylon" style="width:auto;padding:0 14px;border-radius:20px">Babylon</button>
-    </div>
-    <p class="aide" id="etatRendu" style="margin-top:6px"></p>
-
     <h3>Consommation</h3>
     <p class="aide">Estimation à partir des chiffres renvoyés par Cloudflare. Le quota gratuit (10 000 neurones) se remet à zéro chaque nuit vers 1 h.</p>
     <div class="conso">
@@ -304,8 +290,7 @@ const CLE = "puru-v0";
 // blops : morceaux perdus — profil : qui tu es — perso : ajouts à sa personnalité — souvenirs : ce qu'il retient
 let etat = {
   blops: 0, profil: "", perso: "", souvenirs: [], conso: { jour: "", echanges: 0, neurones: 0, dernier: null },
-  modeChoisi: "auto",
-  rendu: "classique",                                          // "classique" (fait main) ou "babylon"                                          // "auto" ou un mode imposé à la main
+  modeChoisi: "auto",                                          // "auto" ou un mode imposé à la main
   horaires: { reposDebut: "23:00", reposFin: "07:00", travailDebut: "09:00", travailFin: "18:00", jours: [1, 2, 3, 4, 5] },
   taches: [],                                                  // [{ texte, fait }]
   session: { travail: 25, pause: 5, cycles: 4, objectif: "" }, // réglages de la session de concentration
@@ -320,7 +305,6 @@ try {
     etat.souvenirs = Array.isArray(lu.souvenirs) ? lu.souvenirs.filter(x => typeof x === "string") : [];
     if (lu.conso && typeof lu.conso === "object") etat.conso = Object.assign(etat.conso, lu.conso);
     if (["auto", "libre", "repos", "travail", "concentration"].includes(lu.modeChoisi)) etat.modeChoisi = lu.modeChoisi;
-    if (lu.rendu === "babylon") etat.rendu = "babylon";
     if (lu.horaires && typeof lu.horaires === "object") etat.horaires = Object.assign(etat.horaires, lu.horaires);
     if (Array.isArray(lu.taches)) etat.taches = lu.taches.filter(t => t && typeof t.texte === "string").map(t => ({ texte: t.texte, fait: !!t.fait }));
     if (lu.session && typeof lu.session === "object") etat.session = Object.assign(etat.session, lu.session);
@@ -650,7 +634,7 @@ if (!gl && !AVEC_BABYLON) {
   const m = document.createElement("div"); m.className = "erreur";
   m.textContent = "Ton téléphone n'arrive pas à afficher Puru en 3D.";
   $("scene").appendChild(m);
-} else {
+} else if (gl) {                                                 // ancien moteur « fait main » (seulement si Babylon est absent)
   // Programme du « sommet » : place chaque point à l'écran, avec une légère perspective
   const vs = `
     attribute vec3 aPos; attribute vec3 aNor; attribute vec3 aDir;
@@ -1311,26 +1295,13 @@ function afficherJours() {
   }
 }
 
-// --- Rendu 3D : changer de moteur demande de recharger Puru ---
-function afficherRendu() {
-  for (const b of document.querySelectorAll("#choixRendu button")) b.setAttribute("aria-pressed", String(b.dataset.rendu === etat.rendu));
-  $("etatRendu").textContent = etat.rendu === "babylon" && !AVEC_BABYLON
-    ? "Babylon n'a pas pu se charger (connexion ?) : Puru utilise le rendu classique en attendant."
-    : (AVEC_BABYLON ? "Rendu actuel : Babylon." : "Rendu actuel : classique.");
-}
-for (const b of document.querySelectorAll("#choixRendu button")) b.addEventListener("click", () => {
-  if (b.dataset.rendu === etat.rendu) return;
-  etat.rendu = b.dataset.rendu; sauver();
-  location.reload();                                            // on redémarre Puru avec le nouveau rendu
-});
-
 function ouvrirReglages() {
   brouillon = { souvenirs: etat.souvenirs.slice(), taches: etat.taches.map(t => ({ ...t })), jours: etat.horaires.jours.slice() };
   $("reposDebut").value = etat.horaires.reposDebut; $("reposFin").value = etat.horaires.reposFin;
   $("travailDebut").value = etat.horaires.travailDebut; $("travailFin").value = etat.horaires.travailFin;
   $("sessTravail").value = etat.session.travail; $("sessPause").value = etat.session.pause; $("sessCycles").value = etat.session.cycles;
   $("sessObjectif").value = etat.session.objectif;
-  afficherTaches(); afficherJours(); afficherRendu();
+  afficherTaches(); afficherJours();
   $("champProfil").value = etat.profil;
   $("champPerso").value = etat.perso;
   $("nouveauSouvenir").value = "";
@@ -1434,7 +1405,7 @@ $("discussion").addEventListener("submit", async ev => {
    et, si elle est plus récente, il se recharge tout seul.
    → À chaque modification du fichier, il suffit de changer le numéro ci-dessous.
    ========================================================= */
-const VERSION = "16";
+const VERSION = "17";
 $("version").textContent = "version " + VERSION;
 function verifierMiseAJour() {
   fetch(location.pathname + "?verif=" + Date.now(), { cache: "no-store" })
