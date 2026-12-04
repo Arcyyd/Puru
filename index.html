@@ -395,12 +395,29 @@ const SEUIL_ARRACHE = 260;       // distance de tirage (px) au-delà de laquelle
 const FORME = [1, 0.9, 0.95];    // Puru est une boule un peu aplatie (largeur, hauteur, profondeur)
 const doux = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0.4 : 1; // « Réduire les animations »
 
+// Silhouette « nuage de gelée » : quelques bosses douces (vers le haut et les côtés)
+// et un dessous un peu tassé, pour qu'il ne soit plus une boule parfaite.
+// Chaque bosse : une direction et une hauteur. Le visage (devant, au centre) reste bien lisse.
+const BOSSES = [
+  [0, 1, 0.15, 0.10], [-0.62, 0.72, 0.2, 0.09], [0.66, 0.62, 0.1, 0.08],
+  [-1, 0.05, -0.1, 0.06], [1, -0.08, 0.05, 0.07], [0.1, 0.55, -0.85, 0.08], [-0.35, -0.2, -0.9, 0.05]
+].map(([x, y, z, h]) => { const l = Math.hypot(x, y, z); return [x / l, y / l, z / l, h]; });
+const relief = new Float32Array(N);
+for (let i = 0; i < N; i++) {
+  const dx = dir[i*3], dy = dir[i*3+1], dz = dir[i*3+2];
+  let r = 0;
+  for (const [bx, by, bz, h] of BOSSES) r += h * Math.exp(-(1 - (dx * bx + dy * by + dz * bz)) * 9);
+  if (dy < 0) r -= 0.07 * dy * dy;                   // dessous tassé (il « repose » dans l'eau)
+  relief[i] = r;
+}
+
 // Le centre de Puru, en pixels dans la scène : il flotte, et suit un peu le doigt
 const repos = { x: 140, y: 140 }, centre = { x: 140, y: 140 };
 const tirCentre = { x: 0, y: 0, vx: 0, vy: 0 };
 let phase = 0, temps = 0, dernier = performance.now(), ouverture = 0;
 let sommeil = 0, ampFlotte = 14, basFlotte = 0;
-const gyro = { x: 0, y: 0 };                         // petit décalage dû à l'inclinaison du téléphone (en pixels)      // sommeil : 0 éveillé → 1 endormi ; flottement selon le mode
+const gyro = { x: 0, y: 0 };                         // petit décalage dû à l'inclinaison du téléphone (en pixels)
+const gyroCible = { x: 0, y: 0 };                    // valeur brute du capteur, que « gyro » rejoint en douceur      // sommeil : 0 éveillé → 1 endormi ; flottement selon le mode
 let prise = null;                // infos sur le doigt pendant qu'on le tient (null = personne ne le tient)
 
 function pas(dt) {
@@ -408,10 +425,15 @@ function pas(dt) {
   phase += dt * 2 * Math.PI / 3.6;
   const flotte = basFlotte - ampFlotte * doux * Math.sin(phase) * (prise ? 0.3 : 1);
   // b) Le centre suit un peu le doigt (ressort mou)
-  // il suit le doigt quand on le tient, sinon il glisse légèrement selon l'inclinaison du téléphone
+  // il suit le doigt quand on le tient, sinon il glisse légèrement selon l'inclinaison du téléphone.
+  // Le capteur est « lissé » (il tremble un peu) pour un mouvement fluide et lent, comme dans l'eau.
+  const lisseGyro = 1 - Math.exp(-dt * 2.5);
+  gyro.x += (gyroCible.x - gyro.x) * lisseGyro; gyro.y += (gyroCible.y - gyro.y) * lisseGyro;
   const cx = prise ? prise.dx * 0.25 : gyro.x, cy = prise ? prise.dy * 0.25 : gyro.y;
-  tirCentre.vx += ((cx - tirCentre.x) * 90 - tirCentre.vx * 9) * dt;
-  tirCentre.vy += ((cy - tirCentre.y) * 90 - tirCentre.vy * 9) * dt;
+  // ressort plus mou quand c'est le gyroscope qui guide : il glisse au lieu de sauter
+  const raideur = prise ? 90 : 40, amorti = prise ? 9 : 8;
+  tirCentre.vx += ((cx - tirCentre.x) * raideur - tirCentre.vx * amorti) * dt;
+  tirCentre.vy += ((cy - tirCentre.y) * raideur - tirCentre.vy * amorti) * dt;
   tirCentre.x += tirCentre.vx * dt; tirCentre.y += tirCentre.vy * dt;
   const ax = centre.x, ay = centre.y;
   centre.x = repos.x + tirCentre.x;
@@ -818,6 +840,7 @@ if (AVEC_BABYLON) {
   mat.AddAttribute("dirP");
   mat.AddUniform("uOuv", "float");
   mat.AddUniform("uDort", "float");
+  mat.AddUniform("uTemps", "float");
   mat.Vertex_Definitions("attribute vec3 dirP;\nvarying vec3 vDirP;");   // AddAttribute ne fait que brancher les données : on déclare aussi la variable
   mat.Vertex_MainEnd("vDirP = dirP;");
   mat.Fragment_Definitions(`
@@ -874,6 +897,11 @@ if (AVEC_BABYLON) {
   // Étape finale : on repeint le visage par-dessus la lumière, pour qu'il reste bien lisible
   // (sinon les reflets et la translucidité le délavent)
   mat.Fragment_Before_FragColor(`
+    // BRUME : des volutes laiteuses qui dérivent lentement à l'intérieur (aspect « nuage » dans la gelée)
+    vec3 pBrume = vDirP * 2.2 + vec3(uTemps * 0.04, uTemps * 0.025, -uTemps * 0.03);
+    float brume = bruit3(pBrume) * 0.65 + bruit3(pBrume * 2.3) * 0.35;
+    float voile = smoothstep(0.42, 0.78, brume);
+    finalColor.rgb = mix(finalColor.rgb, vec3(0.42, 0.46, 0.92), voile * 0.32 * (1.0 - faceBlanc) * (1.0 - facePupille));
     // VOLUME : le bas de la gelée est dans l'ombre, le haut reçoit la lumière
     float hautBas = smoothstep(-0.9, 0.7, normalW.y);
     finalColor.rgb *= mix(0.45, 1.05, hautBas);
@@ -892,7 +920,7 @@ if (AVEC_BABYLON) {
   `);
   mat.onBindObservable.add(() => {
     const e = mat.getEffect();
-    if (e) { e.setFloat("uOuv", ouverture); e.setFloat("uDort", sommeil); }
+    if (e) { e.setFloat("uOuv", ouverture); e.setFloat("uDort", sommeil); e.setFloat("uTemps", temps); }
   });
   mailleBab.material = mat;
 }
@@ -1091,7 +1119,9 @@ function boucle(maintenant) {
   const places = formeActuelle ? placesDansForme(formeActuelle) : null, t = places ? transfo : 0;
   for (let i = 0; i < N; i++) {
     const k = i * 3, x = dir[k], y = dir[k+1], z = dir[k+2];
-    const ondule = 1 + (0.03 * Math.sin(3 * x + 2 * z + 1.7 * temps) + 0.022 * Math.sin(2.5 * y - 1.5 * x - 1.1 * temps)) * doux * (1 - 0.6 * t);
+    // ondulation + bosses du « nuage » (qui respirent très lentement)
+    const ondule = 1 + (0.03 * Math.sin(3 * x + 2 * z + 1.7 * temps) + 0.022 * Math.sin(2.5 * y - 1.5 * x - 1.1 * temps)) * doux * (1 - 0.6 * t)
+                     + relief[i] * (1 + 0.15 * Math.sin(temps * 0.8 + i * 0.01)) * (1 - t);
     let bx = x * FORME[0], by = y * FORME[1], bz = z * FORME[2];
     if (t > 0) { bx += (places[k] - bx) * t; by += (places[k+1] - by) * t; bz += (places[k+2] - bz) * t; }
     pos[k]   = bx * ondule + dec[k];
@@ -1263,8 +1293,8 @@ $("sessionBouton").addEventListener("click", () => {
    la façon dont tu tiens le téléphone : seuls les mouvements comptent.
    Sur iPhone, il faut l'autorisation : elle est demandée au premier toucher.
    ========================================================= */
-const GYRO_FORCE = 0.9;                              // pixels par degré d'inclinaison
-const GYRO_MAX = 22;                                 // décalage maximal (px) : l'effet reste léger
+const GYRO_FORCE = 0.7;                              // pixels par degré d'inclinaison
+const GYRO_MAX = 15;                                 // décalage maximal (px) : l'effet reste léger
 let reposInclinaison = null, gyroDemande = false;
 function surInclinaison(ev) {
   if (!etat.gyroscope || ev.beta === null || ev.gamma === null) return;
@@ -1272,9 +1302,11 @@ function surInclinaison(ev) {
   // la position de repos rattrape lentement la position actuelle
   reposInclinaison.beta += (ev.beta - reposInclinaison.beta) * 0.01;
   reposInclinaison.gamma += (ev.gamma - reposInclinaison.gamma) * 0.01;
-  const borne = v => Math.max(-GYRO_MAX, Math.min(GYRO_MAX, v));
-  gyro.x = borne((ev.gamma - reposInclinaison.gamma) * GYRO_FORCE);
-  gyro.y = borne((ev.beta - reposInclinaison.beta) * GYRO_FORCE * 0.7);
+  // « tanh » : l'effet grandit vite au début puis plafonne en douceur (pas d'arrêt net au maximum)
+  const doux = v => GYRO_MAX * Math.tanh(v / GYRO_MAX);
+  // on ne met à jour qu'une CIBLE : Puru la rejoint en douceur (voir partie 5)
+  gyroCible.x = doux((ev.gamma - reposInclinaison.gamma) * GYRO_FORCE);
+  gyroCible.y = doux((ev.beta - reposInclinaison.beta) * GYRO_FORCE * 0.7);
 }
 function activerGyroscope() {
   if (gyroDemande || !etat.gyroscope || typeof DeviceOrientationEvent === "undefined") return;
@@ -1410,7 +1442,7 @@ $("enregistrerReglages").addEventListener("click", () => {
   etat.taches = brouillon.taches;
   const heure = (v, defaut) => /^\d{2}:\d{2}$/.test(v) ? v : defaut;
   etat.gyroscope = $("choixGyro").checked;
-  if (!etat.gyroscope) { gyro.x = 0; gyro.y = 0; }
+  if (!etat.gyroscope) { gyroCible.x = 0; gyroCible.y = 0; }
   etat.horaires = {
     reposDebut: heure($("reposDebut").value, etat.horaires.reposDebut), reposFin: heure($("reposFin").value, etat.horaires.reposFin),
     travailDebut: heure($("travailDebut").value, etat.horaires.travailDebut), travailFin: heure($("travailFin").value, etat.horaires.travailFin),
@@ -1487,7 +1519,7 @@ $("discussion").addEventListener("submit", async ev => {
    et, si elle est plus récente, il se recharge tout seul.
    → À chaque modification du fichier, il suffit de changer le numéro ci-dessous.
    ========================================================= */
-const VERSION = "21";
+const VERSION = "22";
 $("version").textContent = "version " + VERSION;
 function verifierMiseAJour() {
   fetch(location.pathname + "?verif=" + Date.now(), { cache: "no-store" })
